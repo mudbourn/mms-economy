@@ -49,6 +49,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.UUID;
 
 // The economy hub and history packets: the server opens a screen, the client sends actions, the server re-validates them.
@@ -923,10 +924,18 @@ public final class EconomyNetworking {
             loans, Loans.bankTerms(player));
     }
 
-    // The listing's live stock, reading each depot's barrels at most once per snapshot.
+    // Each listing's stock as last read from its loaded depot.
+    private static final Map<ShopListing, Integer> LAST_STOCK = new WeakHashMap<>();
+
+    // The listing's live stock, reading each depot's barrels at most once per snapshot, or its last read stock while the depot's chunk is unloaded.
     private static int stock(ServerLevel world, Map<BlockPos, List<Container>> depots, ShopListing listing) {
+        if (!Depot.isLoaded(world, listing.depot())) {
+            return LAST_STOCK.getOrDefault(listing, 0);
+        }
         List<Container> barrels = depots.computeIfAbsent(listing.depot(), depot -> Depot.barrels(world, depot));
-        return Marketplace.stock(barrels, listing);
+        int stock = Marketplace.stock(barrels, listing);
+        LAST_STOCK.put(listing, stock);
+        return stock;
     }
 
     public static void openHistory(ServerPlayer player) {

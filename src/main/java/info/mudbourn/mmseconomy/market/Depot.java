@@ -223,6 +223,9 @@ public final class Depot {
 
     // True when the block at pos is one of the four blocks of the depot anchored here.
     public static boolean contains(ServerLevel world, BlockPos anchor, BlockPos pos) {
+        if (!nextTo(anchor, pos)) {
+            return false;
+        }
         if (world.getBlockEntity(anchor) instanceof DepotBlockEntity) {
             return DepotBlock.isPartOf(world, anchor, pos);
         }
@@ -239,6 +242,18 @@ public final class Depot {
             }
         }
         return false;
+    }
+
+    // True when the chunk holding the anchor is loaded, checked without loading it.
+    public static boolean isLoaded(ServerLevel world, BlockPos anchor) {
+        return world.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(anchor.getX()), SectionPos.blockToSectionCoord(anchor.getZ())) != null;
+    }
+
+    // True when pos is within one block of the anchor on every axis, where every block of any depot anchored there lies.
+    private static boolean nextTo(BlockPos anchor, BlockPos pos) {
+        return Math.abs(pos.getX() - anchor.getX()) <= 1
+            && Math.abs(pos.getY() - anchor.getY()) <= 1
+            && Math.abs(pos.getZ() - anchor.getZ()) <= 1;
     }
 
     // True when pos lies in the 2x2x2 box a depot anchored here could occupy, checked without touching the world.
