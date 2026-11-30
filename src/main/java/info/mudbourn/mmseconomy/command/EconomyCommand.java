@@ -428,7 +428,7 @@ public final class EconomyCommand {
             source.sendFailure(Component.literal("Set a price like 12.34 or a whole number of Pice."));
             return 0;
         }
-        info.mudbourn.mmseconomy.market.Marketplace.list(source.getPlayerOrException(), price, null);
+        info.mudbourn.mmseconomy.market.Marketplace.list(source.getPlayerOrException(), price, null, -1);
         return 1;
     }
 

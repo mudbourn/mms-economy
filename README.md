@@ -23,11 +23,14 @@ wholesale deals, a depot-backed marketplace, and a transaction-history ledger.
   id, and placing it again restores the listings, shop name and stock at the
   new spot. A depot item that is destroyed passes its shop to your next new
   depot.
-- Shop frame and shop mannequin: decorations placed within 35 blocks of your
-  depot for 50 Pice and 3 Colt. Frames show an item. Mannequins take armor,
+- Shop frame and shop mannequin: decorations placed for free within 35 blocks
+  of your depot. Craft a frame from a glow item frame ringed with 8 redstone,
+  and a mannequin from an armor stand ringed with 8 redstone. Near a depot, the
+  Shop frame and Mannequin buttons in the Shops tab also sell them for 50 Pice
+  and 3 Colt, paid to the Treasury. Frames show an item. Mannequins take armor,
   a weapon in the left hand and any item in the right hand, by the body part you
   click. Only the owner can use or break them. When the depot is broken or out
-  of range they return their items to you and give a free placement.
+  of range they return to you with their items.
 
 ## Commands
 

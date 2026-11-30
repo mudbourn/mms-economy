@@ -48,7 +48,7 @@ public class DisplayItem extends Item {
             return InteractionResult.FAIL;
         }
         if (level instanceof ServerLevel server && player instanceof ServerPlayer serverPlayer) {
-            DepotRecord depot = Displays.claim(serverPlayer, kind, pos);
+            DepotRecord depot = Displays.claim(serverPlayer, pos);
             if (depot == null) {
                 return InteractionResult.FAIL;
             }
@@ -75,7 +75,7 @@ public class DisplayItem extends Item {
             return InteractionResult.FAIL;
         }
         if (level instanceof ServerLevel server && player instanceof ServerPlayer serverPlayer) {
-            DepotRecord depot = Displays.claim(serverPlayer, kind, pos);
+            DepotRecord depot = Displays.claim(serverPlayer, pos);
             if (depot == null) {
                 return InteractionResult.FAIL;
             }

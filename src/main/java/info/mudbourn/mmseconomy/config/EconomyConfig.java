@@ -66,10 +66,10 @@ public final class EconomyConfig {
     // Blocks on every axis a shop display may be from its depot before it despawns.
     public int displayDepotRange = 35;
 
-    // Pice charged for placing a shop mannequin.
+    // Pice charged for buying a shop mannequin in the Shops tab.
     public long displayMannequinFeePice = 300L;
 
-    // Pice charged for placing a shop product frame.
+    // Pice charged for buying a shop frame in the Shops tab.
     public long displayFrameFeePice = 50L;
 
     // Whether transaction taxes are collected at all.

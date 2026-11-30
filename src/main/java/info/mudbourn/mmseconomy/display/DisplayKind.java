@@ -4,7 +4,7 @@ import info.mudbourn.mmseconomy.MmsEconomy;
 import info.mudbourn.mmseconomy.registry.ModItems;
 import net.minecraft.world.item.Item;
 
-// The two shop display types and what each costs to place.
+// The two shop display types and what each costs to buy from the Shops tab.
 public enum DisplayKind {
     FRAME,
     MANNEQUIN;

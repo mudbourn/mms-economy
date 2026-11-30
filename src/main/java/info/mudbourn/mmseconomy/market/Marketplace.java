@@ -24,6 +24,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
@@ -41,8 +42,8 @@ public final class Marketplace {
     // Longest shop name an owner may set.
     public static final int MAX_SHOP_NAME = 32;
 
-    // Lists the held item at a unit price at the chosen own depot, or else the depot looked at.
-    public static void list(ServerPlayer player, long price, BlockPos chosen) {
+    // Lists an inventory slot's item, or the held item for slot -1, at the chosen own depot or else the depot looked at.
+    public static void list(ServerPlayer player, long price, BlockPos chosen, int slot) {
         if (!MmsEconomy.config().marketEnabled) {
             EconomyNetworking.notice(player, "The market is disabled.", true);
             return;
@@ -67,9 +68,11 @@ public final class Marketplace {
             return;
         }
 
-        ItemStack held = player.getMainHandItem();
+        ItemStack held = slot < 0
+            ? player.getMainHandItem()
+            : slot < Inventory.INVENTORY_SIZE ? player.getInventory().getItem(slot) : ItemStack.EMPTY;
         if (held.isEmpty()) {
-            EconomyNetworking.notice(player, "Hold the item you want to list.", true);
+            EconomyNetworking.notice(player, "Pick the item you want to list.", true);
             return;
         }
 

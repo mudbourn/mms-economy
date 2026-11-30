@@ -1,9 +1,6 @@
 package info.mudbourn.mmseconomy.display;
 
 import info.mudbourn.mmseconomy.MmsEconomy;
-import info.mudbourn.mmseconomy.economy.Currency;
-import info.mudbourn.mmseconomy.economy.Treasury;
-import info.mudbourn.mmseconomy.economy.Wallet;
 import info.mudbourn.mmseconomy.market.DepotRecord;
 import info.mudbourn.mmseconomy.market.DepotShops;
 import info.mudbourn.mmseconomy.market.Depots;
@@ -30,8 +27,8 @@ public final class Displays {
         return player.getUUID().equals(owner) || player.canUseGameMasterBlocks();
     }
 
-    // Checks that a placed depot of the player is in range of pos, then spends a free credit or charges the fee.
-    public static DepotRecord claim(ServerPlayer player, DisplayKind kind, BlockPos pos) {
+    // The player's placed depot in range of pos, or null with a notice when there is none.
+    public static DepotRecord claim(ServerPlayer player, BlockPos pos) {
         ServerLevel level = player.level();
         MinecraftServer server = level.getServer();
         Depots depots = Depots.get(server);
@@ -42,17 +39,6 @@ public final class Displays {
                 "Place it within " + MmsEconomy.config().displayDepotRange + " blocks of a depot you own.",
                 true);
             return null;
-        }
-        if (depots.useCredit(player.getUUID(), kind)) {
-            return depot;
-        }
-        long fee = kind.fee();
-        if (fee > 0) {
-            if (!Wallet.withdraw(player, fee)) {
-                EconomyNetworking.notice(player, "You need " + Currency.format(fee) + " to place this.", true);
-                return null;
-            }
-            Treasury.get(server).credit(fee);
         }
         return depot;
     }
@@ -95,15 +81,12 @@ public final class Displays {
         }
     }
 
-    // Returns the display and its contents to the owner, grants a free placement credit and removes it.
+    // Returns the display and its contents to the owner and removes it.
     public static <T extends Entity & ShopDisplay> void despawn(T display) {
-        if (display.isRemoved() || !(display.level() instanceof ServerLevel level)) {
+        if (display.isRemoved() || !(display.level() instanceof ServerLevel)) {
             return;
         }
         release(display);
-        if (display.owner() != null) {
-            Depots.get(level.getServer()).addCredit(display.owner(), display.kind());
-        }
         display.discard();
     }
 

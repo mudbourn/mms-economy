@@ -1,5 +1,6 @@
 package info.mudbourn.mmseconomy.client.screen;
 
+import info.mudbourn.mmseconomy.display.DisplayKind;
 import info.mudbourn.mmseconomy.economy.Chips;
 import info.mudbourn.mmseconomy.economy.Currency;
 import info.mudbourn.mmseconomy.history.HistoryCategory;
@@ -28,6 +29,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
@@ -75,6 +77,12 @@ public final class HubScreen extends Screen {
 
     private static final int ROWS_VISIBLE = 12;
 
+    private static final int PICK_TOP = 100;
+
+    private static final int PICK_CELL = 20;
+
+    private static final int PICK_SLOTS = 36;
+
     private OpenHub data;
 
     private Tab tab;
@@ -101,6 +109,18 @@ public final class HubScreen extends Screen {
 
     // The player's own shop open in the Shops tab; null shows the list of their shops.
     private BlockPos selectedMyDepot;
+
+    // The steps of listing a new item in the open shop.
+    private enum ListStep {
+        NONE,
+        PICK,
+        PRICE
+    }
+
+    private ListStep listStep = ListStep.NONE;
+
+    // The inventory slot picked for a new listing.
+    private int pickedSlot = -1;
 
     // Horizontal space a row's item icon takes before its text.
     private static final int ICON_WIDTH = 20;
@@ -543,19 +563,97 @@ public final class HubScreen extends Screen {
             this.scroll = 0;
             rebuildWidgets();
         }).bounds(left + 106, 70, 100, 20).build());
+        addDisplayButton("Shop frame", DisplayKind.FRAME, left + 212);
+        addDisplayButton("Mannequin", DisplayKind.MANNEQUIN, left + 278);
 
         List<MyShop> shops = myShops();
         for (int i = 0; i < ROWS_VISIBLE && i + scroll < shops.size(); i++) {
             MyShop shop = shops.get(i + scroll);
             addRenderableWidget(Button.builder(Component.literal("Manage"), b -> {
                 this.selectedMyDepot = shop.depot();
+                this.listStep = ListStep.NONE;
                 this.scroll = 0;
                 rebuildWidgets();
             }).bounds(left + 280, MY_SHOPS_TOP + i * ROW_HEIGHT - 4, 60, 20).build());
         }
     }
 
+    // A button that buys one display tool.
+    private void addDisplayButton(String label, DisplayKind kind, int x) {
+        Button button = Button.builder(Component.literal(label), b ->
+                ClientPlayNetworking.send(new EconomyNetworking.RequestDisplay(kind)))
+            .bounds(x, 70, 62, 20)
+            .build();
+        button.setTooltip(Tooltip.create(Component.literal("Buy one for the display fee, or craft it with redstone.")));
+        addRenderableWidget(button);
+    }
+
     private void initMyShop() {
+        switch (listStep) {
+            case PICK -> initPickItem();
+            case PRICE -> initSetPrice();
+            case NONE -> initMyShopListings();
+        }
+    }
+
+    // The picked inventory stack, empty when nothing valid is picked.
+    private ItemStack pickedStack() {
+        if (this.minecraft == null || this.minecraft.player == null || pickedSlot < 0) {
+            return ItemStack.EMPTY;
+        }
+        return this.minecraft.player.getInventory().getItem(pickedSlot);
+    }
+
+    // Screen position of an inventory slot in the pick grid, hotbar on the bottom row.
+    private int[] slotPosition(int slot) {
+        int left = this.width / 2 - 170;
+        int row = slot < 9 ? 3 : slot / 9 - 1;
+        return new int[] {left + (slot % 9) * PICK_CELL, PICK_TOP + row * PICK_CELL + (slot < 9 ? 4 : 0)};
+    }
+
+    private void addListStepBack(ListStep target) {
+        int left = this.width / 2 - 170;
+        addRenderableWidget(Button.builder(Component.literal("Back"), b -> {
+            this.listStep = target;
+            rebuildWidgets();
+        }).bounds(left, 70, 60, 20).build());
+    }
+
+    private void initPickItem() {
+        addListStepBack(ListStep.NONE);
+        for (int slot = 0; slot < PICK_SLOTS; slot++) {
+            int picked = slot;
+            int[] pos = slotPosition(slot);
+            Button cell = Button.builder(Component.empty(), b -> {
+                this.pickedSlot = picked;
+                this.listStep = ListStep.PRICE;
+                rebuildWidgets();
+            }).bounds(pos[0], pos[1], PICK_CELL, PICK_CELL).build();
+            cell.active = this.minecraft != null
+                && this.minecraft.player != null
+                && !this.minecraft.player.getInventory().getItem(slot).isEmpty();
+            addRenderableWidget(cell);
+        }
+    }
+
+    private void initSetPrice() {
+        int left = this.width / 2 - 170;
+        addListStepBack(ListStep.PICK);
+        priceField = new EditBox(this.font, left, 124, 90, 20, Component.literal("Price"));
+        priceField.setHint(Component.literal("12.34"));
+        addRenderableWidget(priceField);
+        setInitialFocus(priceField);
+        addRenderableWidget(Button.builder(Component.literal("List"), b -> {
+            long price = Currency.parse(priceField.getValue());
+            if (price > 0 && !pickedStack().isEmpty()) {
+                ClientPlayNetworking.send(new EconomyNetworking.ListItem(price, selectedMyDepot, pickedSlot));
+                this.listStep = ListStep.NONE;
+                rebuildWidgets();
+            }
+        }).bounds(left + 96, 124, 80, 20).build());
+    }
+
+    private void initMyShopListings() {
         int left = this.width / 2 - 170;
         addRenderableWidget(Button.builder(Component.literal("Back"), b -> {
             this.selectedMyDepot = null;
@@ -573,15 +671,10 @@ public final class HubScreen extends Screen {
                 ClientPlayNetworking.send(new EconomyNetworking.RenameShop(selectedMyDepot, nameField.getValue())))
             .bounds(left + 156, 100, 80, 20).build());
 
-        priceField = new EditBox(this.font, left, 124, 90, 20, Component.literal("Price"));
-        priceField.setHint(Component.literal("12.34"));
-        addRenderableWidget(priceField);
-        addRenderableWidget(Button.builder(Component.literal("List held item here"), b -> {
-            long price = Currency.parse(priceField.getValue());
-            if (price > 0) {
-                ClientPlayNetworking.send(new EconomyNetworking.ListHeld(price, selectedMyDepot));
-            }
-        }).bounds(left + 96, 124, 140, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("List new item"), b -> {
+            this.listStep = ListStep.PICK;
+            rebuildWidgets();
+        }).bounds(left, 124, 100, 20).build());
 
         for (int i = 0; i < ROWS_VISIBLE && i + scroll < rows.size(); i++) {
             ShopRow row = rows.get(i + scroll);
@@ -605,7 +698,7 @@ public final class HubScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Open shop with held item"), b -> {
             long price = Currency.parse(priceField.getValue());
             if (price > 0) {
-                ClientPlayNetworking.send(new EconomyNetworking.ListHeld(price, null));
+                ClientPlayNetworking.send(new EconomyNetworking.ListItem(price, null, -1));
                 this.shopView = ShopView.MANAGE;
                 this.scroll = 0;
                 rebuildWidgets();
@@ -1247,6 +1340,47 @@ public final class HubScreen extends Screen {
     }
 
     private void renderMyShop(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        switch (listStep) {
+            case PICK -> renderPickItem(context, mouseX, mouseY);
+            case PRICE -> renderSetPrice(context, mouseX, mouseY);
+            case NONE -> renderMyShopListings(context, mouseX, mouseY);
+        }
+    }
+
+    private void renderPickItem(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        int left = this.width / 2 - 170;
+        context.text(this.font, "Pick an item from your inventory to list", left + 68, 76, 0xFFFFFFFF);
+        if (this.minecraft == null || this.minecraft.player == null) {
+            return;
+        }
+        for (int slot = 0; slot < PICK_SLOTS; slot++) {
+            ItemStack stack = this.minecraft.player.getInventory().getItem(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            int[] pos = slotPosition(slot);
+            context.item(stack, pos[0] + 2, pos[1] + 2);
+            context.itemDecorations(this.font, stack, pos[0] + 2, pos[1] + 2);
+            if (mouseX >= pos[0] && mouseX < pos[0] + PICK_CELL && mouseY >= pos[1] && mouseY < pos[1] + PICK_CELL) {
+                context.setTooltipForNextFrame(this.font, stack, mouseX, mouseY);
+            }
+        }
+    }
+
+    private void renderSetPrice(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        int left = this.width / 2 - 170;
+        ItemStack stack = pickedStack();
+        context.text(this.font, "Set the listing price", left + 68, 76, 0xFFFFFFFF);
+        if (stack.isEmpty()) {
+            context.text(this.font, "That item is no longer in your inventory.", left, 104, 0xFFFF6666);
+            return;
+        }
+        context.text(this.font, stack.getHoverName().getString(), left + ICON_WIDTH, 104, 0xFFFFFFFF);
+        drawItemRow(context, stack, left, 104, mouseX, mouseY);
+        context.text(this.font, "Price per item", left, 150, 0xFFAAAAAA);
+    }
+
+    private void renderMyShopListings(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int left = this.width / 2 - 170;
         List<ShopRow> rows = myDepotRows();
         String name = rows.isEmpty() ? "" : rows.get(0).shopName();

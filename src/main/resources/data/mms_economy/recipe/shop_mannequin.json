@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RRR",
+    "RXR",
+    "RRR"
+  ],
+  "key": {
+    "R": "minecraft:redstone",
+    "X": "minecraft:armor_stand"
+  },
+  "result": {
+    "id": "mms_economy:shop_mannequin",
+    "count": 1
+  }
+}

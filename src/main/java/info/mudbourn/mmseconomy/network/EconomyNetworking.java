@@ -6,6 +6,7 @@ import info.mudbourn.mmseconomy.deal.Wholesale;
 import info.mudbourn.mmseconomy.deal.WholesaleManager;
 import info.mudbourn.mmseconomy.deal.WholesaleOffer;
 import info.mudbourn.mmseconomy.deal.WholesaleOrder;
+import info.mudbourn.mmseconomy.display.DisplayKind;
 import info.mudbourn.mmseconomy.economy.BankAccess;
 import info.mudbourn.mmseconomy.economy.BankOccupancy;
 import info.mudbourn.mmseconomy.economy.Bond;
@@ -19,6 +20,7 @@ import info.mudbourn.mmseconomy.economy.Gems;
 import info.mudbourn.mmseconomy.economy.Loan;
 import info.mudbourn.mmseconomy.economy.Loans;
 import info.mudbourn.mmseconomy.economy.Obligations;
+import info.mudbourn.mmseconomy.economy.Treasury;
 import info.mudbourn.mmseconomy.economy.Wallet;
 import info.mudbourn.mmseconomy.history.History;
 import info.mudbourn.mmseconomy.history.HistoryCategory;
@@ -342,18 +344,23 @@ public final class EconomyNetworking {
         }
     }
 
-    // A listing request; a null depot lists at the looked-at barrel wall instead of a chosen shop.
-    public record ListHeld(long price, BlockPos depot) implements CustomPacketPayload {
-        public static final Type<ListHeld> ID = new Type<>(Identifier.fromNamespaceAndPath(MmsEconomy.MOD_ID, "list_held"));
-        public static final StreamCodec<RegistryFriendlyByteBuf, ListHeld> CODEC = StreamCodec.ofMember(
+    // A listing request for an inventory slot, -1 for the held item; a null depot lists at the looked-at barrel wall.
+    public record ListItem(long price, BlockPos depot, int slot) implements CustomPacketPayload {
+        public static final Type<ListItem> ID = new Type<>(Identifier.fromNamespaceAndPath(MmsEconomy.MOD_ID, "list_item"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ListItem> CODEC = StreamCodec.ofMember(
             (value, buf) -> {
                 buf.writeLong(value.price);
+                buf.writeVarInt(value.slot);
                 buf.writeBoolean(value.depot != null);
                 if (value.depot != null) {
                     buf.writeBlockPos(value.depot);
                 }
             },
-            buf -> new ListHeld(buf.readLong(), buf.readBoolean() ? buf.readBlockPos() : null));
+            buf -> {
+                long price = buf.readLong();
+                int slot = buf.readVarInt();
+                return new ListItem(price, buf.readBoolean() ? buf.readBlockPos() : null, slot);
+            });
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -506,6 +513,18 @@ public final class EconomyNetworking {
         }
     }
 
+    public record RequestDisplay(DisplayKind kind) implements CustomPacketPayload {
+        public static final Type<RequestDisplay> ID = new Type<>(Identifier.fromNamespaceAndPath(MmsEconomy.MOD_ID, "request_display"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, RequestDisplay> CODEC = StreamCodec.ofMember(
+            (value, buf) -> buf.writeEnum(value.kind),
+            buf -> new RequestDisplay(buf.readEnum(DisplayKind.class)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return ID;
+        }
+    }
+
     public record RequestShopBook(String owner, BlockPos depot) implements CustomPacketPayload {
         public static final Type<RequestShopBook> ID = new Type<>(Identifier.fromNamespaceAndPath(MmsEconomy.MOD_ID, "request_shop_book"));
         public static final StreamCodec<RegistryFriendlyByteBuf, RequestShopBook> CODEC = StreamCodec.ofMember(
@@ -618,7 +637,7 @@ public final class EconomyNetworking {
         PayloadTypeRegistry.clientboundPlay().register(OpenHistory.ID, OpenHistory.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(BankAction.ID, BankAction.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(BuyListing.ID, BuyListing.CODEC);
-        PayloadTypeRegistry.serverboundPlay().register(ListHeld.ID, ListHeld.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ListItem.ID, ListItem.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Unlist.ID, Unlist.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RenameShop.ID, RenameShop.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ServerSell.ID, ServerSell.CODEC);
@@ -637,14 +656,15 @@ public final class EconomyNetworking {
         PayloadTypeRegistry.serverboundPlay().register(RequestHub.ID, RequestHub.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CloseHub.ID, CloseHub.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RequestShopBook.ID, RequestShopBook.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(RequestDisplay.ID, RequestDisplay.CODEC);
 
         registerAction(BankAction.ID, EconomyNetworking::handleBankAction);
         registerAction(BuyListing.ID, (player, payload) -> {
             Marketplace.buy(player, payload.index());
             refresh(player);
         });
-        registerAction(ListHeld.ID, (player, payload) -> {
-            Marketplace.list(player, payload.price(), payload.depot());
+        registerAction(ListItem.ID, (player, payload) -> {
+            Marketplace.list(player, payload.price(), payload.depot(), payload.slot());
             refresh(player);
         });
         registerAction(RenameShop.ID, (player, payload) -> {
@@ -727,6 +747,7 @@ public final class EconomyNetworking {
             openHub(player, BankAccess.nearestBank(player, MmsEconomy.config().bankRange)));
         registerAction(CloseHub.ID, (player, payload) -> handleClose(player));
         registerAction(RequestShopBook.ID, EconomyNetworking::giveShopBook);
+        registerAction(RequestDisplay.ID, EconomyNetworking::buyDisplay);
     }
 
     private static <T extends CustomPacketPayload> void registerAction(CustomPacketPayload.Type<T> id,
@@ -778,6 +799,34 @@ public final class EconomyNetworking {
         EconomyNetworking.notice(player, "That shop no longer exists.", true);
     }
 
+    // Sells the player one shop frame or shop mannequin while they stand at a depot they can use.
+    private static void buyDisplay(ServerPlayer player, RequestDisplay request) {
+        if (!nearUsableDepot(player) && !DebugAccess.has(player)) {
+            EconomyNetworking.notice(player, "Stand near one of your depots to buy display tools.", true);
+            return;
+        }
+        long price = request.kind().fee();
+        if (!Wallet.withdraw(player, price)) {
+            EconomyNetworking.notice(player, "You need " + Currency.format(price) + " to buy this.", true);
+            return;
+        }
+        Treasury.get(player.level().getServer()).credit(price);
+        ItemStack stack = new ItemStack(request.kind().item());
+        player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY);
+        refresh(player);
+    }
+
+    // Whether the player stands at a depot that is not someone else's, or can reach one of their own.
+    private static boolean nearUsableDepot(ServerPlayer player) {
+        ServerLevel world = player.level();
+        Market market = Market.get(world.getServer());
+        BlockPos depot = Depot.detectNear(player, MmsEconomy.config().depotRange);
+        return (depot != null
+            && !market.depotClaimedByOther(depot, player.getUUID())
+            && !Depot.ownedByOther(world, depot, player.getUUID()))
+            || Marketplace.ownsReachableDepot(player);
+    }
+
     private static boolean atBank(ServerPlayer player) {
         return DebugAccess.has(player)
             || BankAccess.nearestBank(player, MmsEconomy.config().bankRange) != null;
@@ -797,7 +846,6 @@ public final class EconomyNetworking {
         Market market = Market.get(server);
         List<ShopListing> all = market.all();
         String dimension = world.dimension().identifier().toString();
-        int depotRange = MmsEconomy.config().depotRange;
 
         List<MarketRow> listings = new ArrayList<>(all.size());
         List<ShopRow> mine = new ArrayList<>();
@@ -823,11 +871,7 @@ public final class EconomyNetworking {
             }
         }
 
-        BlockPos depot = Depot.detectNear(player, depotRange);
-        boolean nearDepot = (depot != null
-            && !market.depotClaimedByOther(depot, player.getUUID())
-            && !Depot.ownedByOther(world, depot, player.getUUID()))
-            || Marketplace.ownsReachableDepot(player);
+        boolean nearDepot = nearUsableDepot(player);
 
         info.mudbourn.mmseconomy.economy.ServerLibrary shelf =
             info.mudbourn.mmseconomy.economy.ServerLibrary.get(server);

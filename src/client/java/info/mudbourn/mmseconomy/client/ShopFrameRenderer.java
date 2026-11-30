@@ -32,4 +32,9 @@ public class ShopFrameRenderer extends ItemFrameRenderer<ShopFrame> {
             blockModelResolver.updateForItemFrame(state.frameModel, true, state.mapId != null);
         }
     }
+
+    @Override
+    protected boolean shouldShowName(ShopFrame frame, double distanceToCameraSq) {
+        return false;
+    }
 }

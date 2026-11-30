@@ -63,4 +63,9 @@ public class ShopMannequinRenderer
         state.yRot = 0.0f;
         state.xRot = 0.0f;
     }
+
+    @Override
+    protected boolean shouldShowName(ShopMannequin mannequin, double distanceToCameraSq) {
+        return false;
+    }
 }
