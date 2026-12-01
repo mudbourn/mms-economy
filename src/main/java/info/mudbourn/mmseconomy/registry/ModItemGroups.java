@@ -1,6 +1,7 @@
 package info.mudbourn.mmseconomy.registry;
 
 import info.mudbourn.mmseconomy.MmsEconomy;
+import info.mudbourn.mmseconomy.display.DisplayKind;
 import info.mudbourn.mmseconomy.economy.Chips;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,6 +32,10 @@ public final class ModItemGroups {
                 entries.accept(ModBlocks.DEPOT);
                 entries.accept(ModItems.SHOP_FRAME);
                 entries.accept(ModItems.SHOP_MANNEQUIN);
+                if (DisplayKind.SHELF.available()) {
+                    entries.accept(ModItems.SHOP_SHELF);
+                    entries.accept(ModItems.SHOP_SHOWCASE);
+                }
                 entries.accept(ModItems.SHOP_BOOK);
                 entries.accept(ModItems.BOND);
                 entries.accept(ModItems.LOAN_DEED);

@@ -72,6 +72,12 @@ public final class EconomyConfig {
     // Pice charged for buying a shop frame in the Shops tab.
     public long displayFrameFeePice = 50L;
 
+    // Pice charged for buying a shop shelf in the Shops tab.
+    public long displayShelfFeePice = 100L;
+
+    // Pice charged for buying a shop showcase in the Shops tab.
+    public long displayShowcaseFeePice = 150L;
+
     // Whether transaction taxes are collected at all.
     public boolean taxEnabled = true;
 
@@ -156,6 +162,8 @@ public final class EconomyConfig {
         "displayDepotRange",
         "displayMannequinFeePice",
         "displayFrameFeePice",
+        "displayShelfFeePice",
+        "displayShowcaseFeePice",
         "taxEnabled",
         "taxPayBps",
         "taxDealBps",
@@ -201,6 +209,8 @@ public final class EconomyConfig {
                 case "displayDepotRange" -> this.displayDepotRange = Integer.parseInt(value);
                 case "displayMannequinFeePice" -> this.displayMannequinFeePice = Long.parseLong(value);
                 case "displayFrameFeePice" -> this.displayFrameFeePice = Long.parseLong(value);
+                case "displayShelfFeePice" -> this.displayShelfFeePice = Long.parseLong(value);
+                case "displayShowcaseFeePice" -> this.displayShowcaseFeePice = Long.parseLong(value);
                 case "taxEnabled" -> this.taxEnabled = Boolean.parseBoolean(value);
                 case "taxPayBps" -> this.taxPayBps = Integer.parseInt(value);
                 case "taxDealBps" -> this.taxDealBps = Integer.parseInt(value);
@@ -256,6 +266,8 @@ public final class EconomyConfig {
             + ", displayDepotRange=" + displayDepotRange
             + ", displayMannequinFeePice=" + displayMannequinFeePice
             + ", displayFrameFeePice=" + displayFrameFeePice
+            + ", displayShelfFeePice=" + displayShelfFeePice
+            + ", displayShowcaseFeePice=" + displayShowcaseFeePice
             + ", taxEnabled=" + taxEnabled
             + ", taxPayBps=" + taxPayBps
             + ", taxDealBps=" + taxDealBps

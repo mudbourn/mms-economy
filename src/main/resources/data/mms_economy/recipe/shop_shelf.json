@@ -1,0 +1,25 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "furnish"
+      ]
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RRR",
+    "RXR",
+    "RRR"
+  ],
+  "key": {
+    "R": "minecraft:redstone",
+    "X": "#furnish:shelves"
+  },
+  "result": {
+    "id": "mms_economy:shop_shelf",
+    "count": 1
+  }
+}

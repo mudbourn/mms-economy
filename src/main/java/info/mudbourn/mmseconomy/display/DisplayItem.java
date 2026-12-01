@@ -19,7 +19,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-// The item that places a shop frame or a shop mannequin next to a depot.
+// The item that places a shop frame or mannequin, or locks a Furnish shelf or showcase.
 public class DisplayItem extends Item {
 
     private final DisplayKind kind;
@@ -29,9 +29,17 @@ public class DisplayItem extends Item {
         this.kind = kind;
     }
 
+    public DisplayKind kind() {
+        return kind;
+    }
+
     @Override
     public InteractionResult useOn(UseOnContext context) {
-        return kind == DisplayKind.FRAME ? placeFrame(context) : placeMannequin(context);
+        return switch (kind) {
+            case FRAME -> placeFrame(context);
+            case MANNEQUIN -> placeMannequin(context);
+            case SHELF, SHOWCASE -> InteractionResult.PASS;
+        };
     }
 
     private InteractionResult placeFrame(UseOnContext context) {

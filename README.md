@@ -26,11 +26,17 @@ wholesale deals, a depot-backed marketplace, and a transaction-history ledger.
 - Shop frame and shop mannequin: decorations placed for free within 35 blocks
   of your depot. Craft a frame from a glow item frame ringed with 8 redstone,
   and a mannequin from an armor stand ringed with 8 redstone. Near a depot, the
-  Shop frame and Mannequin buttons in the Shops tab also sell them for 50 Pice
-  and 3 Colt, paid to the Treasury. Frames show an item. Mannequins take armor,
+  Display items list in the Shops tab also sells them for 50 Pice and 3 Colt,
+  paid to the Treasury. Frames show an item. Mannequins take armor,
   a weapon in the left hand and any item in the right hand, by the body part you
   click. Only the owner can use or break them. When the depot is broken or out
   of range they return to you with their items.
+- Shop shelf and shop showcase, with Furnish installed: use one on a Furnish
+  shelf or showcase within 35 blocks of your depot to lock it to you. Only you
+  can use or break it after that, and hoppers cannot pull from it. Craft them
+  from any Furnish shelf or showcase ringed with 8 redstone, or buy them from
+  the Display items list for 1 Colt and 1.5 Colt. Breaking the block returns
+  the shop shelf or showcase to you, and the lock stays when the depot moves.
 
 ## Commands
 

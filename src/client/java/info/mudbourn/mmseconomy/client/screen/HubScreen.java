@@ -20,6 +20,7 @@ import info.mudbourn.mmseconomy.network.EconomyNetworking.WholesaleOrderRow;
 import info.mudbourn.mmseconomy.registry.ModItems;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,7 +30,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
@@ -98,11 +98,15 @@ public final class HubScreen extends Screen {
     // Whether the selected owner's shops are sorted farthest-first instead of closest-first.
     private boolean shopSortInverted;
 
-    // The Shops-tab sub-view: managing existing listings, opening a new shop, or the server buy/sell menu.
+    // Whether shop listings are sorted by price instead of by name.
+    private boolean listingSortByPrice;
+
+    // The Shops-tab sub-view: managing listings, opening a shop, the server menu, or buying displays.
     private enum ShopView {
         MANAGE,
         CREATE,
-        SERVER
+        SERVER,
+        DISPLAYS
     }
 
     private ShopView shopView = ShopView.MANAGE;
@@ -417,7 +421,24 @@ public final class HubScreen extends Screen {
                 rows.add(row);
             }
         }
+        rows.sort(listingOrder(MarketRow::name, MarketRow::price));
         return rows;
+    }
+
+    // Name order, or price order with name as tiebreak when price sorting is on.
+    private <T> Comparator<T> listingOrder(java.util.function.Function<T, String> name,
+                                           java.util.function.ToLongFunction<T> price) {
+        Comparator<T> byName = Comparator.comparing(name, String.CASE_INSENSITIVE_ORDER);
+        return listingSortByPrice ? Comparator.comparingLong(price).thenComparing(byName) : byName;
+    }
+
+    // The toggle between name and price sorting for shop listings.
+    private Button listingSortButton(int x, int y) {
+        return Button.builder(Component.literal(listingSortByPrice ? "Sort: Price" : "Sort: A-Z"), b -> {
+            this.listingSortByPrice = !this.listingSortByPrice;
+            this.scroll = 0;
+            rebuildWidgets();
+        }).bounds(x, y, 80, 20).build();
     }
 
     // The player's own listings grouped by depot, closest shop first.
@@ -441,6 +462,7 @@ public final class HubScreen extends Screen {
                 rows.add(row);
             }
         }
+        rows.sort(listingOrder(ShopRow::name, ShopRow::price));
         return rows;
     }
 
@@ -518,6 +540,7 @@ public final class HubScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Get shop book"), b ->
                 ClientPlayNetworking.send(new EconomyNetworking.RequestShopBook(selectedShop, selectedDepot)))
             .bounds(left + 66, 70, 100, 20).build());
+        addRenderableWidget(listingSortButton(left + 260, 70));
 
         List<MarketRow> rows = selectedDepotRows();
         for (int i = 0; i < ROWS_VISIBLE && i + scroll < rows.size(); i++) {
@@ -540,6 +563,7 @@ public final class HubScreen extends Screen {
             case CREATE -> initShopCreate();
             case SERVER -> initServerShop();
             case MANAGE -> initShopManage();
+            case DISPLAYS -> initDisplayItems();
         }
     }
 
@@ -563,8 +587,11 @@ public final class HubScreen extends Screen {
             this.scroll = 0;
             rebuildWidgets();
         }).bounds(left + 106, 70, 100, 20).build());
-        addDisplayButton("Shop frame", DisplayKind.FRAME, left + 212);
-        addDisplayButton("Mannequin", DisplayKind.MANNEQUIN, left + 278);
+        addRenderableWidget(Button.builder(Component.literal("Display items"), b -> {
+            this.shopView = ShopView.DISPLAYS;
+            this.scroll = 0;
+            rebuildWidgets();
+        }).bounds(left + 212, 70, 128, 20).build());
 
         List<MyShop> shops = myShops();
         for (int i = 0; i < ROWS_VISIBLE && i + scroll < shops.size(); i++) {
@@ -578,14 +605,30 @@ public final class HubScreen extends Screen {
         }
     }
 
-    // A button that buys one display tool.
-    private void addDisplayButton(String label, DisplayKind kind, int x) {
-        Button button = Button.builder(Component.literal(label), b ->
-                ClientPlayNetworking.send(new EconomyNetworking.RequestDisplay(kind)))
-            .bounds(x, 70, 62, 20)
-            .build();
-        button.setTooltip(Tooltip.create(Component.literal("Buy one for the display fee, or craft it with redstone.")));
-        addRenderableWidget(button);
+    // The display kinds whose mods are installed.
+    private static List<DisplayKind> displayKinds() {
+        return Arrays.stream(DisplayKind.values()).filter(DisplayKind::available).toList();
+    }
+
+    private long displayFee(DisplayKind kind) {
+        return kind.ordinal() < data.displayFees().size() ? data.displayFees().get(kind.ordinal()) : 0L;
+    }
+
+    private void initDisplayItems() {
+        int left = this.width / 2 - 170;
+        addRenderableWidget(Button.builder(Component.literal("Back"), b -> {
+            this.shopView = ShopView.MANAGE;
+            this.scroll = 0;
+            rebuildWidgets();
+        }).bounds(left, 70, 60, 20).build());
+        List<DisplayKind> kinds = displayKinds();
+        for (int i = 0; i < kinds.size(); i++) {
+            DisplayKind kind = kinds.get(i);
+            addRenderableWidget(Button.builder(Component.literal("Buy"), b ->
+                    ClientPlayNetworking.send(new EconomyNetworking.RequestDisplay(kind)))
+                .bounds(left + 280, MY_SHOPS_TOP + i * ROW_HEIGHT - 4, 60, 20)
+                .build());
+        }
     }
 
     private void initMyShop() {
@@ -643,14 +686,20 @@ public final class HubScreen extends Screen {
         priceField.setHint(Component.literal("12.34"));
         addRenderableWidget(priceField);
         setInitialFocus(priceField);
-        addRenderableWidget(Button.builder(Component.literal("List"), b -> {
-            long price = Currency.parse(priceField.getValue());
-            if (price > 0 && !pickedStack().isEmpty()) {
-                ClientPlayNetworking.send(new EconomyNetworking.ListItem(price, selectedMyDepot, pickedSlot));
-                this.listStep = ListStep.NONE;
-                rebuildWidgets();
-            }
-        }).bounds(left + 96, 124, 80, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("List"), b -> listPicked(ListStep.NONE))
+            .bounds(left + 96, 124, 80, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("List and continue"), b -> listPicked(ListStep.PICK))
+            .bounds(left + 182, 124, 110, 20).build());
+    }
+
+    // Lists the picked item at the entered price, then moves to the given step.
+    private void listPicked(ListStep next) {
+        long price = Currency.parse(priceField.getValue());
+        if (price > 0 && !pickedStack().isEmpty()) {
+            ClientPlayNetworking.send(new EconomyNetworking.ListItem(price, selectedMyDepot, pickedSlot));
+            this.listStep = next;
+            rebuildWidgets();
+        }
     }
 
     private void initMyShopListings() {
@@ -675,6 +724,7 @@ public final class HubScreen extends Screen {
             this.listStep = ListStep.PICK;
             rebuildWidgets();
         }).bounds(left, 124, 100, 20).build());
+        addRenderableWidget(listingSortButton(left + 106, 124));
 
         for (int i = 0; i < ROWS_VISIBLE && i + scroll < rows.size(); i++) {
             ShopRow row = rows.get(i + scroll);
@@ -1062,7 +1112,7 @@ public final class HubScreen extends Screen {
             case SHOPS -> switch (activeShopView()) {
                 case SERVER -> catalogRows().size();
                 case MANAGE -> selectedMyDepot == null ? myShops().size() : myDepotRows().size();
-                case CREATE -> 0;
+                case CREATE, DISPLAYS -> 0;
             };
             case DEALS -> dealLines().size();
             case BONDS -> data.offerings().size() + data.vault().size();
@@ -1311,6 +1361,7 @@ public final class HubScreen extends Screen {
         switch (activeShopView()) {
             case CREATE -> renderShopCreate(context);
             case SERVER -> renderServerShop(context, mouseX, mouseY);
+            case DISPLAYS -> renderDisplayItems(context, mouseX, mouseY);
             case MANAGE -> {
                 if (selectedMyDepot == null) {
                     renderMyShopList(context);
@@ -1318,6 +1369,22 @@ public final class HubScreen extends Screen {
                     renderMyShop(context, mouseX, mouseY);
                 }
             }
+        }
+    }
+
+    private void renderDisplayItems(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        int left = this.width / 2 - 170;
+        context.text(this.font, "Display items", left + 68, 76, 0xFFFFFFFF);
+        context.text(this.font, "Buy here, or craft: surround the base with redstone.", left, MY_SHOPS_TOP - 14,
+            0xFFAAAAAA);
+        List<DisplayKind> kinds = displayKinds();
+        for (int i = 0; i < kinds.size(); i++) {
+            DisplayKind kind = kinds.get(i);
+            int y = MY_SHOPS_TOP + i * ROW_HEIGHT;
+            drawItemRow(context, new ItemStack(kind.item()), left, y, mouseX, mouseY);
+            context.text(this.font, kind.label() + "  " + Currency.format(displayFee(kind)), left + ICON_WIDTH, y,
+                0xFFFFFFFF);
+            context.text(this.font, "Base: " + kind.base(), left + ICON_WIDTH, y + 10, 0xFFAAAAAA);
         }
     }
 

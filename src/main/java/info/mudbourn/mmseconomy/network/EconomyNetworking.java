@@ -48,6 +48,7 @@ import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +101,8 @@ public final class EconomyNetworking {
                           List<LibraryRow> library, String focusOwner, BlockPos focusDepot,
                           List<BondOfferingRow> offerings, List<VaultBondRow> vault,
                           boolean wholesale, List<WholesaleOfferRow> wholesaleOffers,
-                          List<WholesaleOrderRow> wholesaleOrders, List<LoanRow> loans, String bankLoanTerms)
+                          List<WholesaleOrderRow> wholesaleOrders, List<LoanRow> loans, String bankLoanTerms,
+                          List<Long> displayFees)
         implements CustomPacketPayload {
         public static final Type<OpenHub> ID = new Type<>(Identifier.fromNamespaceAndPath(MmsEconomy.MOD_ID, "open_hub"));
         public static final StreamCodec<RegistryFriendlyByteBuf, OpenHub> CODEC = StreamCodec.ofMember(
@@ -206,6 +208,10 @@ public final class EconomyNetworking {
                     buf.writeLong(row.payoff());
                 }
                 buf.writeUtf(value.bankLoanTerms);
+                buf.writeVarInt(value.displayFees.size());
+                for (long fee : value.displayFees) {
+                    buf.writeLong(fee);
+                }
             },
             buf -> {
                 long balance = buf.readLong();
@@ -282,10 +288,15 @@ public final class EconomyNetworking {
                     loans.add(new LoanRow(buf.readVarInt(), buf.readUtf(), buf.readBoolean(), buf.readLong()));
                 }
                 String bankLoanTerms = buf.readUtf();
+                int feeCount = buf.readVarInt();
+                List<Long> displayFees = new ArrayList<>(feeCount);
+                for (int i = 0; i < feeCount; i++) {
+                    displayFees.add(buf.readLong());
+                }
                 return new OpenHub(balance, pocket, coltRatio, interestPercent, interestDays,
                     hasBank, occupied, nearDepot, mode, listings, mine, shopCatalog, admin, treasury, library,
                     focusOwner, focusDepot, offerings, vault, wholesale, wholesaleOffers, wholesaleOrders,
-                    loans, bankLoanTerms);
+                    loans, bankLoanTerms, displayFees);
             });
 
         @Override
@@ -801,6 +812,9 @@ public final class EconomyNetworking {
 
     // Sells the player one shop frame or shop mannequin while they stand at a depot they can use.
     private static void buyDisplay(ServerPlayer player, RequestDisplay request) {
+        if (!request.kind().available()) {
+            return;
+        }
         if (!nearUsableDepot(player) && !DebugAccess.has(player)) {
             EconomyNetworking.notice(player, "Stand near one of your depots to buy display tools.", true);
             return;
@@ -964,7 +978,8 @@ public final class EconomyNetworking {
             listings, mine, shopCatalog, admin, treasury, library,
             focusOwner, focusDepot, offerings, vault,
             WholesaleManager.canTrade(player), wholesaleOffers, wholesaleOrders,
-            loans, Loans.bankTerms(player));
+            loans, Loans.bankTerms(player),
+            Arrays.stream(DisplayKind.values()).map(DisplayKind::fee).toList());
     }
 
     // The listing's live stock, reading each depot's barrels at most once per snapshot.

@@ -7,6 +7,7 @@ import info.mudbourn.mmseconomy.economy.BondItem;
 import info.mudbourn.mmseconomy.economy.LoanDeedItem;
 import java.util.function.Function;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -29,6 +30,10 @@ public final class ModItems {
 
     public static Item SHOP_MANNEQUIN;
 
+    public static Item SHOP_SHELF;
+
+    public static Item SHOP_SHOWCASE;
+
     public static Item CHIP_10;
 
     public static Item CHIP_20;
@@ -45,6 +50,14 @@ public final class ModItems {
         LOAN_DEED = register("loan_deed", LoanDeedItem::new, new Item.Properties().stacksTo(1));
         SHOP_FRAME = register("shop_frame", settings -> new DisplayItem(settings, DisplayKind.FRAME), new Item.Properties());
         SHOP_MANNEQUIN = register("shop_mannequin", settings -> new DisplayItem(settings, DisplayKind.MANNEQUIN), new Item.Properties());
+        SHOP_SHELF = register(
+            "shop_shelf",
+            settings -> new DisplayItem(settings, DisplayKind.SHELF),
+            new Item.Properties().component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true));
+        SHOP_SHOWCASE = register(
+            "shop_showcase",
+            settings -> new DisplayItem(settings, DisplayKind.SHOWCASE),
+            new Item.Properties().component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true));
         CHIP_10 = register("chip_10", Item::new, new Item.Properties());
         CHIP_20 = register("chip_20", Item::new, new Item.Properties());
         CHIP_50 = register("chip_50", Item::new, new Item.Properties());

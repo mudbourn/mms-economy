@@ -2,6 +2,7 @@ package info.mudbourn.mmseconomy;
 
 import info.mudbourn.mmseconomy.command.EconomyCommand;
 import info.mudbourn.mmseconomy.config.EconomyConfig;
+import info.mudbourn.mmseconomy.display.BoundDisplayEvents;
 import info.mudbourn.mmseconomy.economy.BankOccupancy;
 import info.mudbourn.mmseconomy.network.EconomyNetworking;
 import info.mudbourn.mmseconomy.registry.ModBlockEntities;
@@ -111,6 +112,8 @@ public class MmsEconomy implements ModInitializer {
             DepotShops.deliverPending(handler.player));
 
         ServerEntityEvents.ENTITY_UNLOAD.register(DepotShops::onEntityUnload);
+
+        BoundDisplayEvents.register();
 
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world instanceof ServerLevel serverWorld
