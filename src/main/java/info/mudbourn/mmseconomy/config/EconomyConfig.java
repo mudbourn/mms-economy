@@ -60,9 +60,6 @@ public final class EconomyConfig {
     // Vertical blocks a depot may sit above or below the reaching player, so it can be hidden underground.
     public int shopVerticalRange = 5;
 
-    // Flat Pice sink charged when a player acquires a new depot.
-    public long shopSetupFeePice = 1500L;
-
     // Blocks on every axis a shop display may be from its depot before it despawns.
     public int displayDepotRange = 35;
 
@@ -158,7 +155,6 @@ public final class EconomyConfig {
         "shopOwnerRange",
         "shopMarketRange",
         "shopVerticalRange",
-        "shopSetupFeePice",
         "displayDepotRange",
         "displayMannequinFeePice",
         "displayFrameFeePice",
@@ -205,7 +201,6 @@ public final class EconomyConfig {
                 case "shopOwnerRange" -> this.shopOwnerRange = Integer.parseInt(value);
                 case "shopMarketRange" -> this.shopMarketRange = Integer.parseInt(value);
                 case "shopVerticalRange" -> this.shopVerticalRange = Integer.parseInt(value);
-                case "shopSetupFeePice" -> this.shopSetupFeePice = Long.parseLong(value);
                 case "displayDepotRange" -> this.displayDepotRange = Integer.parseInt(value);
                 case "displayMannequinFeePice" -> this.displayMannequinFeePice = Long.parseLong(value);
                 case "displayFrameFeePice" -> this.displayFrameFeePice = Long.parseLong(value);
@@ -262,7 +257,6 @@ public final class EconomyConfig {
             + ", shopOwnerRange=" + shopOwnerRange
             + ", shopMarketRange=" + shopMarketRange
             + ", shopVerticalRange=" + shopVerticalRange
-            + ", shopSetupFeePice=" + shopSetupFeePice
             + ", displayDepotRange=" + displayDepotRange
             + ", displayMannequinFeePice=" + displayMannequinFeePice
             + ", displayFrameFeePice=" + displayFrameFeePice

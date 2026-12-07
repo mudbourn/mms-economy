@@ -1,11 +1,7 @@
 package info.mudbourn.mmseconomy.market;
 
-import info.mudbourn.mmseconomy.MmsEconomy;
 import info.mudbourn.mmseconomy.block.DepotBlockEntity;
 import info.mudbourn.mmseconomy.display.Displays;
-import info.mudbourn.mmseconomy.economy.Currency;
-import info.mudbourn.mmseconomy.economy.Treasury;
-import info.mudbourn.mmseconomy.economy.Wallet;
 import info.mudbourn.mmseconomy.network.EconomyNetworking;
 import info.mudbourn.mmseconomy.registry.ModDataComponents;
 import java.util.List;
@@ -39,12 +35,6 @@ public final class DepotShops {
                 EconomyNetworking.notice(player, "This depot is already placed.", true);
                 return false;
             }
-            return true;
-        }
-        long fee = MmsEconomy.config().shopSetupFeePice;
-        if (fee > 0 && !Wallet.canAfford(player, fee)) {
-            EconomyNetworking.notice(player, "You need " + Currency.format(fee) + " to acquire a depot.", true);
-            return false;
         }
         return true;
     }
@@ -54,17 +44,13 @@ public final class DepotShops {
         return player.getUUID().equals(depot.owner()) || player.canUseGameMasterBlocks();
     }
 
-    // Binds a freshly placed depot: restores its parked shop, or charges the fee and starts a new one.
+    // Binds a freshly placed depot: restores its parked shop or starts a new one.
     public static void onPlaced(ServerLevel level, ServerPlayer player, DepotBlockEntity depot, ItemStack stack) {
         MinecraftServer server = level.getServer();
         Depots depots = Depots.get(server);
         UUID carried = stack.get(ModDataComponents.DEPOT_ID);
         DepotRecord record = carried == null ? null : depots.find(carried);
         if (record == null) {
-            long fee = MmsEconomy.config().shopSetupFeePice;
-            if (fee > 0 && Wallet.withdraw(player, fee)) {
-                Treasury.get(server).credit(fee);
-            }
             record = depots.create(
                 carried != null ? carried : UUID.randomUUID(),
                 player.getUUID(),
