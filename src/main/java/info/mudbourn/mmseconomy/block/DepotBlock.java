@@ -110,11 +110,11 @@ public class DepotBlock extends HorizontalDirectionalBlock implements EntityBloc
         Direction facing = state.getValue(FACING);
         for (int column = 0; column <= 1; column++) {
             for (int row = 0; row <= 1; row++) {
-                BlockState part = level.getBlockState(partPos(main, facing, column, row));
-                if (!part.is(this)
-                    || part.getValue(FACING) != facing
-                    || part.getValue(COLUMN) != column
-                    || part.getValue(ROW) != row) {
+                if (partPos(main, facing, column, row).equals(neighborPos)
+                    && (!neighborState.is(this)
+                    || neighborState.getValue(FACING) != facing
+                    || neighborState.getValue(COLUMN) != column
+                    || neighborState.getValue(ROW) != row)) {
                     return Blocks.AIR.defaultBlockState();
                 }
             }
