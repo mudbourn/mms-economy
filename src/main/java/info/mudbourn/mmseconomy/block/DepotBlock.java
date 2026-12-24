@@ -13,7 +13,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
@@ -168,7 +167,12 @@ public class DepotBlock extends HorizontalDirectionalBlock implements EntityBloc
         if (!(player instanceof ServerPlayer serverPlayer) || !(level.getBlockEntity(main) instanceof DepotBlockEntity depot)) {
             return InteractionResult.SUCCESS;
         }
-        if (!DepotShops.mayAccess(serverPlayer, depot)) {
+        boolean full = DepotShops.mayAccess(
+            serverPlayer,
+            depot);
+        if (!full && !DepotShops.mayDeposit(
+            serverPlayer,
+            depot)) {
             EconomyNetworking.notice(serverPlayer, "This depot belongs to " + depot.ownerName() + ".", true);
             return InteractionResult.FAIL;
         }
@@ -176,7 +180,12 @@ public class DepotBlock extends HorizontalDirectionalBlock implements EntityBloc
         String shopName = Market.get(serverPlayer.level().getServer())
             .shopName(serverPlayer.level().dimension().identifier().toString(), main);
         serverPlayer.openMenu(new SimpleMenuProvider(
-            (syncId, inventory, opener) -> ChestMenu.threeRows(syncId, inventory, depot.container(part)),
+            (syncId, inventory, opener) -> new DepotMenu(
+                syncId,
+                inventory,
+                depot,
+                part,
+                full),
             shopName.isEmpty() ? Component.translatable("block.mms_economy.depot") : Component.literal(shopName)));
         return InteractionResult.SUCCESS;
     }

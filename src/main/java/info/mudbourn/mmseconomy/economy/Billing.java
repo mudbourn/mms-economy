@@ -1,5 +1,6 @@
 package info.mudbourn.mmseconomy.economy;
 
+import info.mudbourn.mmseconomy.account.Accounts;
 import info.mudbourn.mmseconomy.history.History;
 import info.mudbourn.mmseconomy.history.HistoryCategory;
 import info.mudbourn.mmseconomy.history.HistoryEntry;
@@ -136,7 +137,6 @@ public final class Billing {
         return bill;
     }
 
-    // Pays up to amount from an online payer to a payee, taxed as a bill; returns the gross actually paid.
     public static long pay(MinecraftServer server, ServerPlayer payer, String payeeId,
                            String payeeName, long amount, String label) {
         long gross = Math.min(amount, Wallet.balance(payer));
@@ -165,7 +165,11 @@ public final class Billing {
                 + Currency.format(settlement.tax()) + ").",
             false);
 
-        if (online != null) {
+        if (Accounts.get(server).has(payee)) {
+            Accounts.get(server).apply(
+                payee,
+                received);
+        } else if (online != null) {
             History.log(online, received);
             EconomyNetworking.notice(
                 online,
@@ -176,6 +180,132 @@ public final class Billing {
             PendingPayouts.get(server).record(payee, settlement.net(), received);
         }
         return settlement.gross();
+    }
+
+    public static long chargeOnce(
+        MinecraftServer server,
+        UUID payer,
+        String payerName,
+        UUID payee,
+        String payeeName,
+        String ref,
+        long amount,
+        String label
+    ) {
+        ServerPlayer online = server.getPlayerList().getPlayer(payer);
+        long paid = online == null
+            ? 0L
+            : pay(
+                server,
+                online,
+                payee.toString(),
+                payeeName,
+                amount,
+                label);
+        long shortfall = amount - paid;
+        if (shortfall <= 0L) {
+            return paid;
+        }
+
+        Obligations state = Obligations.get(server);
+        Debt open = state.debts.stream()
+            .filter(debt -> debt.ref.equals(ref)
+                && debt.payer.equals(payer.toString())
+                && debt.payee.equals(payee.toString()))
+            .findFirst()
+            .orElse(null);
+        if (open == null) {
+            addDebt(
+                state,
+                payer.toString(),
+                payerName,
+                payee.toString(),
+                payeeName,
+                ref,
+                false,
+                false,
+                false,
+                shortfall,
+                0,
+                label);
+        } else {
+            open.amount = Math.min(AMOUNT_CAP, open.amount + shortfall);
+            state.setDirty();
+        }
+        tell(
+            server,
+            payer.toString(),
+            "Missed " + label + " to " + payeeName + ": " + Currency.format(shortfall) + " is now a debt.");
+        return paid;
+    }
+
+    public static boolean payFrom(
+        MinecraftServer server,
+        UUID account,
+        String accountName,
+        UUID payee,
+        String payeeName,
+        long amount,
+        String label
+    ) {
+        long tax = Tax.on(
+            amount,
+            TaxKind.BILL);
+        long net = amount - tax;
+        long day = today(server);
+        boolean paid = Accounts.get(server).apply(
+            account,
+            new HistoryEntry(
+                day,
+                HistoryCategory.BILL,
+                "",
+                0,
+                amount,
+                tax,
+                -amount,
+                payeeName + " (" + label + ")"));
+        if (!paid) {
+            return false;
+        }
+        Treasury.get(server).credit(tax);
+
+        HistoryEntry received = new HistoryEntry(
+            day,
+            HistoryCategory.BILL,
+            "",
+            0,
+            amount,
+            tax,
+            net,
+            accountName + " (" + label + ")");
+        PendingPayouts payouts = PendingPayouts.get(server);
+        ServerPlayer online = server.getPlayerList().getPlayer(payee);
+        if (online == null) {
+            payouts.record(
+                payee,
+                net,
+                received);
+            return true;
+        }
+
+        long banked = Math.min(
+            net,
+            Wallet.headroom(online));
+        Wallet.deposit(
+            online,
+            banked);
+        payouts.hold(
+            payee,
+            net - banked);
+        History.log(
+            online,
+            received);
+        EconomyNetworking.notice(
+            online,
+            "Received " + Currency.format(net) + " " + label + " from " + accountName + " (tax "
+                + Currency.format(tax) + ").",
+            false);
+        return true;
     }
 
     public static void tell(MinecraftServer server, String uuid, String message) {

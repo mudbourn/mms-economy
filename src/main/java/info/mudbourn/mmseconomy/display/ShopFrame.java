@@ -90,7 +90,10 @@ public class ShopFrame extends ItemFrame implements ShopDisplay {
         if (!(source.getEntity() instanceof ServerPlayer player)) {
             return false;
         }
-        if (!Displays.mayManage(player, owner)) {
+        if (!Displays.mayManage(
+            player,
+            depot,
+            owner)) {
             EconomyNetworking.notice(player, "This frame is not yours.", true);
             return false;
         }
@@ -104,7 +107,10 @@ public class ShopFrame extends ItemFrame implements ShopDisplay {
         if (level().isClientSide()) {
             return InteractionResult.SUCCESS;
         }
-        if (player instanceof ServerPlayer serverPlayer && Displays.mayManage(serverPlayer, owner)) {
+        if (player instanceof ServerPlayer serverPlayer && Displays.mayManage(
+            serverPlayer,
+            depot,
+            owner)) {
             return super.interact(player, hand, location);
         }
         if (player instanceof ServerPlayer serverPlayer) {

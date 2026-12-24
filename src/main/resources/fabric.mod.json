@@ -32,7 +32,8 @@
     "java": ">=25",
     "fabric-api": "*",
     "cardinal-components-base": "*",
-    "cardinal-components-entity": "*"
+    "cardinal-components-entity": "*",
+    "mms_render_common": ">=0.2.5"
   },
   "suggests": {
     "rubies": "*",

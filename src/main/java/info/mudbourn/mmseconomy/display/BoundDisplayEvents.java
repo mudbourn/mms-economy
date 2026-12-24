@@ -1,5 +1,6 @@
 package info.mudbourn.mmseconomy.display;
 
+import info.mudbourn.mmseconomy.market.DepotRecord;
 import info.mudbourn.mmseconomy.network.EconomyNetworking;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -11,7 +12,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 // Locking, guarding and unlocking Furnish blocks used as shop displays.
@@ -39,7 +39,10 @@ public final class BoundDisplayEvents {
             return InteractionResult.PASS;
         }
         BoundDisplays.Entry entry = BoundDisplays.get(server).find(server, pos);
-        if (entry == null || Displays.mayManage(serverPlayer, entry.owner())) {
+        if (entry == null || Displays.mayManage(
+            serverPlayer,
+            entry.depot(),
+            entry.owner())) {
             return InteractionResult.PASS;
         }
         EconomyNetworking.notice(serverPlayer, "This " + noun(entry.kind()) + " is not yours.", true);
@@ -53,14 +56,24 @@ public final class BoundDisplayEvents {
             EconomyNetworking.notice(player, "This " + noun(kind) + " is already a shop display.", true);
             return InteractionResult.FAIL;
         }
-        if (Displays.claim(player, pos) == null) {
+        DepotRecord depot = Displays.claim(
+            player,
+            pos);
+        if (depot == null) {
             return InteractionResult.FAIL;
         }
-        bound.bind(level, pos, player.getUUID(), kind);
+        bound.bind(
+            level,
+            pos,
+            depot,
+            kind);
         if (!player.isCreative()) {
             held.shrink(1);
         }
-        EconomyNetworking.notice(player, "Only you can use or break this " + noun(kind) + " now.", false);
+        EconomyNetworking.notice(
+            player,
+            "This " + noun(kind) + " now belongs to " + depot.ownerName + ".",
+            false);
         return InteractionResult.SUCCESS;
     }
 
@@ -73,7 +86,10 @@ public final class BoundDisplayEvents {
         if (entry == null) {
             return true;
         }
-        if (!Displays.mayManage(serverPlayer, entry.owner())) {
+        if (!Displays.mayManage(
+            serverPlayer,
+            entry.depot(),
+            entry.owner())) {
             EconomyNetworking.notice(serverPlayer, "This " + noun(entry.kind()) + " is not yours.", true);
             return false;
         }

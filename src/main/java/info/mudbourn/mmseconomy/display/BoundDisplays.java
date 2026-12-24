@@ -2,6 +2,7 @@ package info.mudbourn.mmseconomy.display;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import info.mudbourn.mmseconomy.market.DepotRecord;
 import info.mudbourn.mmseconomy.market.DepotShops;
 import java.util.HashMap;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.item.ItemStack;
@@ -20,12 +22,18 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 // Furnish blocks locked to an owner as shop displays, by dimension and position.
 public final class BoundDisplays extends SavedData {
 
-    // One locked block.
-    public record Entry(String dimension, BlockPos pos, UUID owner, DisplayKind kind) {
+    public record Entry(
+        String dimension,
+        BlockPos pos,
+        UUID depot,
+        UUID owner,
+        DisplayKind kind
+    ) {
 
         public static final Codec<Entry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("dimension").forGetter(Entry::dimension),
             BlockPos.CODEC.fieldOf("pos").forGetter(Entry::pos),
+            UUIDUtil.CODEC.fieldOf("depot").forGetter(Entry::depot),
             UUIDUtil.CODEC.fieldOf("owner").forGetter(Entry::owner),
             Codec.STRING.xmap(DisplayKind::valueOf, DisplayKind::name).fieldOf("kind").forGetter(Entry::kind)
         ).apply(instance, Entry::new));
@@ -81,8 +89,24 @@ public final class BoundDisplays extends SavedData {
         return null;
     }
 
-    public void bind(ServerLevel level, BlockPos pos, UUID owner, DisplayKind kind) {
-        entries.put(key(level, pos), new Entry(level.dimension().identifier().toString(), pos.immutable(), owner, kind));
+    public void bind(
+        ServerLevel level,
+        BlockPos pos,
+        DepotRecord depot,
+        DisplayKind kind
+    ) {
+        Entry entry = new Entry(
+            level.dimension().identifier().toString(),
+            pos.immutable(),
+            depot.id,
+            depot.owner,
+            kind);
+
+        entries.put(
+            key(
+                level,
+                pos),
+            entry);
         setDirty();
     }
 
@@ -93,6 +117,13 @@ public final class BoundDisplays extends SavedData {
             return;
         }
         setDirty();
-        DepotShops.give(level.getServer(), entry.owner(), new ItemStack(entry.kind().item()));
+        MinecraftServer server = level.getServer();
+        DepotShops.give(
+            server,
+            Displays.owner(
+                server,
+                entry.depot(),
+                entry.owner()),
+            new ItemStack(entry.kind().item()));
     }
 }

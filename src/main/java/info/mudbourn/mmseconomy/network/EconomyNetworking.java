@@ -1,6 +1,7 @@
 package info.mudbourn.mmseconomy.network;
 
 import info.mudbourn.mmseconomy.MmsEconomy;
+import info.mudbourn.mmseconomy.account.Accounts;
 import info.mudbourn.mmseconomy.deal.Spot;
 import info.mudbourn.mmseconomy.deal.Wholesale;
 import info.mudbourn.mmseconomy.deal.WholesaleManager;
@@ -786,11 +787,14 @@ public final class EconomyNetworking {
     // Opens the market on the shop a shop book names, or tells the player it has closed.
     public static void openShop(ServerPlayer player, ShopBook.Target target) {
         for (ShopListing listing : Market.get(player.level().getServer()).all()) {
-            if (listing.ownerName().equals(target.owner())
-                && listing.depot().equals(target.depot())
+            if (listing.depot().equals(target.depot())
                 && listing.dimension().equals(target.dimension())) {
-                ServerPlayNetworking.send(player, snapshot(player, false, false,
-                    target.owner(), target.depot()));
+                ServerPlayNetworking.send(player, snapshot(
+                    player,
+                    false,
+                    false,
+                    listing.ownerName(),
+                    listing.depot()));
                 return;
             }
         }
@@ -830,15 +834,13 @@ public final class EconomyNetworking {
         refresh(player);
     }
 
-    // Whether the player stands at a depot that is not someone else's, or can reach one of their own.
     private static boolean nearUsableDepot(ServerPlayer player) {
-        ServerLevel world = player.level();
-        Market market = Market.get(world.getServer());
+        Market market = Market.get(player.level().getServer());
         BlockPos depot = Depot.detectNear(player, MmsEconomy.config().depotRange);
         return (depot != null
-            && !market.depotClaimedByOther(depot, player.getUUID())
-            && !Depot.ownedByOther(world, depot, player.getUUID()))
-            || Marketplace.ownsReachableDepot(player);
+            && !market.depotClosedTo(player, depot)
+            && !Depot.closedTo(player, depot))
+            || Marketplace.managesReachableDepot(player);
     }
 
     private static boolean atBank(ServerPlayer player) {
@@ -870,7 +872,7 @@ public final class EconomyNetworking {
             String name = Marketplace.displayName(listing);
             String shopName = market.shopName(listing.dimension(), listing.depot());
             ItemStack stack = listing.template();
-            boolean own = listing.owner().equals(player.getUUID());
+            boolean own = Accounts.manages(player, listing.owner());
             boolean sameDim = listing.dimension().equals(dimension);
             boolean buyable = !own && Marketplace.canReach(player, listing, server)
                 && stock(world, depots, listing) > 0;

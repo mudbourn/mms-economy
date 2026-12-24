@@ -1,12 +1,12 @@
 package info.mudbourn.mmseconomy.market;
 
+import info.mudbourn.mmseconomy.account.Accounts;
 import info.mudbourn.mmseconomy.block.DepotBlock;
 import info.mudbourn.mmseconomy.block.DepotBlockEntity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -137,14 +137,14 @@ public final class Depot {
             && dy <= verticalRange + 0.5;
     }
 
-    // True when the anchor is a placed depot block.
-    public static boolean isCustom(ServerLevel world, BlockPos anchor) {
-        return world.getBlockEntity(anchor) instanceof DepotBlockEntity;
-    }
-
-    // True when the anchor is a placed depot block that someone other than the player owns.
-    public static boolean ownedByOther(ServerLevel world, BlockPos anchor, UUID who) {
-        return world.getBlockEntity(anchor) instanceof DepotBlockEntity depot && !who.equals(depot.owner());
+    public static boolean closedTo(
+        ServerPlayer player,
+        BlockPos anchor
+    ) {
+        return player.level().getBlockEntity(anchor) instanceof DepotBlockEntity depot
+            && !Accounts.manages(
+                player,
+                depot.owner());
     }
 
     // The four inventories of the depot anchored here, or an empty list when it is not a complete depot.

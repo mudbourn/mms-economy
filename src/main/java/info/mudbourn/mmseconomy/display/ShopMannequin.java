@@ -106,7 +106,10 @@ public class ShopMannequin extends ArmorStand implements ShopDisplay {
         if (!(source.getEntity() instanceof ServerPlayer player)) {
             return false;
         }
-        if (!Displays.mayManage(player, owner)) {
+        if (!Displays.mayManage(
+            player,
+            depot,
+            owner)) {
             EconomyNetworking.notice(player, "This mannequin is not yours.", true);
             return false;
         }
@@ -129,7 +132,10 @@ public class ShopMannequin extends ArmorStand implements ShopDisplay {
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return InteractionResult.FAIL;
         }
-        if (!Displays.mayManage(serverPlayer, owner)) {
+        if (!Displays.mayManage(
+            serverPlayer,
+            depot,
+            owner)) {
             EconomyNetworking.notice(serverPlayer, "This mannequin is not yours.", true);
             return InteractionResult.FAIL;
         }

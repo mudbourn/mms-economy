@@ -31,6 +31,7 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    implementation "info.mudbourn:mms-render-common:${project.render_common_version}"
 
     // Cardinal Components modules extracted from the nested jars, compile only.
     compileOnly files(

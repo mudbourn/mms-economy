@@ -1,6 +1,7 @@
 package info.mudbourn.mmseconomy.market;
 
 import info.mudbourn.mmseconomy.MmsEconomy;
+import info.mudbourn.mmseconomy.account.Accounts;
 import info.mudbourn.mmseconomy.block.DepotBlock;
 import info.mudbourn.mmseconomy.block.DepotBlockEntity;
 import info.mudbourn.mmseconomy.economy.Currency;
@@ -29,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
+import java.util.function.Predicate;
 
 // Server-authoritative shop and market operations, all validated live.
 public final class Marketplace {
@@ -58,12 +60,12 @@ public final class Marketplace {
         BlockPos depot = ownedReachableDepot(player, chosen)
             ? chosen
             : Depot.lookedAtDepot(player, SHOP_REACH);
-        if (depot == null || !Depot.isCustom(world, depot)) {
+        if (depot == null || !(world.getBlockEntity(depot) instanceof DepotBlockEntity entity)) {
             EconomyNetworking.notice(player, "Stand in front of and look directly at your depot to list there.", true);
             return;
         }
 
-        if (Depot.ownedByOther(world, depot, player.getUUID())) {
+        if (!Accounts.manages(player, entity.owner())) {
             EconomyNetworking.notice(player, "That depot belongs to someone else.", true);
             return;
         }
@@ -78,8 +80,8 @@ public final class Marketplace {
 
         String itemId = BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
         market.add(new ShopListing(
-            player.getUUID(),
-            player.getName().getString(),
+            entity.owner(),
+            entity.ownerName(),
             depot,
             world.dimension().identifier().toString(),
             itemId,
@@ -91,19 +93,17 @@ public final class Marketplace {
             false);
     }
 
-    // True when the chosen position is a depot of the player in this dimension within shop reach.
     private static boolean ownedReachableDepot(ServerPlayer player, BlockPos chosen) {
         if (chosen == null) {
             return false;
         }
         ServerLevel world = player.level();
         return world.getBlockEntity(chosen) instanceof DepotBlockEntity depot
-            && player.getUUID().equals(depot.owner())
+            && Accounts.manages(player, depot.owner())
             && (DebugAccess.has(player) || Depot.withinReach(player, chosen,
                 MmsEconomy.config().shopMarketRange, MmsEconomy.config().shopVerticalRange));
     }
 
-    // Names one of the player's shops; a blank name restores the default.
     public static void rename(ServerPlayer player, BlockPos depot, String name) {
         Market market = Market.get(player.level().getServer());
         String trimmed = name.strip();
@@ -111,7 +111,7 @@ public final class Marketplace {
             trimmed = trimmed.substring(0, MAX_SHOP_NAME);
         }
         for (ShopListing listing : market.all()) {
-            if (listing.depot().equals(depot) && listing.owner().equals(player.getUUID())) {
+            if (listing.depot().equals(depot) && Accounts.manages(player, listing.owner())) {
                 market.renameShop(listing.dimension(), depot, trimmed);
                 EconomyNetworking.notice(
                     player,
@@ -126,7 +126,7 @@ public final class Marketplace {
     public static void unlist(ServerPlayer player, int index) {
         Market market = Market.get(player.level().getServer());
         List<ShopListing> all = market.all();
-        if (index < 0 || index >= all.size() || !all.get(index).owner().equals(player.getUUID())) {
+        if (index < 0 || index >= all.size() || !Accounts.manages(player, all.get(index).owner())) {
             EconomyNetworking.notice(player, "That is not your listing.", true);
             return;
         }
@@ -172,6 +172,7 @@ public final class Marketplace {
         }
 
         ServerPlayer owner = server.getPlayerList().getPlayer(listing.owner());
+        boolean account = Accounts.get(server).has(listing.owner());
 
         ItemStack template = listing.template();
         List<Container> barrels = Depot.barrels(world, listing.depot());
@@ -200,7 +201,7 @@ public final class Marketplace {
 
         takeOne(barrels, listing);
         deliver(buyer, template.copy());
-        long unbanked = Gems.value(template.getItem()) > 0
+        long unbanked = account || Gems.value(template.getItem()) > 0
             ? settlement.net()
             : Gems.stockBarrels(barrels, settlement.net());
         if (owner != null && unbanked > 0) {
@@ -213,7 +214,9 @@ public final class Marketplace {
             settlement.gross(), settlement.tax(), -settlement.gross(), listing.ownerName()));
         HistoryEntry ownerEntry = new HistoryEntry(day, HistoryCategory.PURCHASE, name, 1,
             settlement.gross(), settlement.tax(), settlement.net(), buyer.getName().getString());
-        if (owner != null) {
+        if (account) {
+            Accounts.get(server).apply(listing.owner(), ownerEntry);
+        } else if (owner != null) {
             History.log(owner, ownerEntry);
         } else {
             info.mudbourn.mmseconomy.economy.PendingPayouts.get(server)
@@ -247,8 +250,15 @@ public final class Marketplace {
         return distance <= (double) ownerRange * ownerRange;
     }
 
-    // The player's own listed depot nearest to them within shop reach in this dimension, or null.
     public static BlockPos reachableOwnDepot(ServerPlayer player) {
+        return reachableDepot(player, listing -> listing.owner().equals(player.getUUID()));
+    }
+
+    public static boolean managesReachableDepot(ServerPlayer player) {
+        return reachableDepot(player, listing -> Accounts.manages(player, listing.owner())) != null;
+    }
+
+    private static BlockPos reachableDepot(ServerPlayer player, Predicate<ShopListing> usable) {
         ServerLevel world = player.level();
         String dimension = world.dimension().identifier().toString();
         int horizontal = MmsEconomy.config().shopMarketRange;
@@ -256,7 +266,7 @@ public final class Marketplace {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (ShopListing listing : Market.get(world.getServer()).all()) {
-            if (!listing.owner().equals(player.getUUID())
+            if (!usable.test(listing)
                 || !listing.dimension().equals(dimension)
                 || !Depot.withinReach(player, listing.depot(), horizontal, vertical)) {
                 continue;
@@ -273,22 +283,16 @@ public final class Marketplace {
         return best;
     }
 
-    // A shop owner reaches their own depot within shopMarketRange horizontally and shopVerticalRange up or down.
-    public static boolean ownsReachableDepot(ServerPlayer player) {
-        return reachableOwnDepot(player) != null;
-    }
-
-    // True when the player is at their own reachable shop or standing at a depot that is theirs or unclaimed.
     private static boolean atOwnDepot(ServerPlayer player) {
-        if (ownsReachableDepot(player)) {
+        if (managesReachableDepot(player)) {
             return true;
         }
         BlockPos depot = Depot.detectNear(player, MmsEconomy.config().depotRange);
         if (depot == null) {
             return false;
         }
-        return !Market.get(player.level().getServer()).depotClaimedByOther(depot, player.getUUID())
-            && !Depot.ownedByOther(player.level(), depot, player.getUUID());
+        return !Market.get(player.level().getServer()).depotClosedTo(player, depot)
+            && !Depot.closedTo(player, depot);
     }
 
     // Sells the held item to the server at buy-list prices, minting the payout, and requires standing at the player's own shop depot.

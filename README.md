@@ -19,6 +19,9 @@ wholesale deals, a depot-backed marketplace, and a transaction-history ledger.
   costs 15 Colt (`shopSetupFeePice`) into the Treasury. Each of the four
   barrels opens its own 27-slot chest, and only the owner can open or break it.
   Listings need one of your own depots.
+- Guild depot: a depot owned by a guild from mms-dungeons. Members can put items
+  in, officers can take items out and manage the shop, and sales pay the guild's
+  treasury. Guild shops do not take wholesale requests.
 - Breaking a depot hides its shop. The dropped depot item carries the shop's
   id, and placing it again restores the listings, shop name and stock at the
   new spot. A depot item that is destroyed passes its shop to your next new

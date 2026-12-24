@@ -31,6 +31,7 @@ public final class Currency {
     }
 
     // Parses "<colt>.<pice>" or a bare Colt integer into a Pice count, or -1 when malformed or over-precise.
+    // Missing trailing digits count as zeros, so "2.5" is C2.50.
     public static long parse(String text) {
         if (text == null || text.isBlank()) {
             return -1L;
@@ -40,23 +41,34 @@ public final class Currency {
         try {
             if (dot < 0) {
                 long colt = Long.parseLong(trimmed);
-                return colt >= 0 ? colt * ratio() : -1L;
+                return colt >= 0 ? Math.multiplyExact(
+                    colt,
+                    ratio()) : -1L;
             }
 
             int ratio = ratio();
+            int width = Integer.toString(ratio - 1).length();
             String coltPart = trimmed.substring(0, dot);
             String picePart = trimmed.substring(dot + 1);
-            if (picePart.isEmpty() || picePart.length() > Integer.toString(ratio - 1).length()) {
+            if (picePart.isEmpty() || picePart.length() > width) {
                 return -1L;
             }
 
             long colt = coltPart.isEmpty() ? 0L : Long.parseLong(coltPart);
             long sub = Long.parseLong(picePart);
+            for (int digits = picePart.length(); digits < width; digits++) {
+                sub *= 10;
+            }
+
             if (colt < 0 || sub < 0 || sub >= ratio) {
                 return -1L;
             }
-            return colt * ratio + sub;
-        } catch (NumberFormatException e) {
+            return Math.addExact(
+                Math.multiplyExact(
+                    colt,
+                    ratio),
+                sub);
+        } catch (NumberFormatException | ArithmeticException e) {
             return -1L;
         }
     }

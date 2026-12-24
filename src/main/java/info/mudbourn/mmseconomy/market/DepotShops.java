@@ -1,5 +1,7 @@
 package info.mudbourn.mmseconomy.market;
 
+import info.mudbourn.mmseconomy.account.AccountAccess;
+import info.mudbourn.mmseconomy.account.Accounts;
 import info.mudbourn.mmseconomy.block.DepotBlockEntity;
 import info.mudbourn.mmseconomy.display.Displays;
 import info.mudbourn.mmseconomy.network.EconomyNetworking;
@@ -27,7 +29,9 @@ public final class DepotShops {
         UUID id = stack.get(ModDataComponents.DEPOT_ID);
         DepotRecord record = id == null ? null : Depots.get(level.getServer()).find(id);
         if (record != null) {
-            if (!record.owner.equals(player.getUUID()) && !player.canUseGameMasterBlocks()) {
+            if (!Accounts.manages(
+                player,
+                record.owner) && !player.canUseGameMasterBlocks()) {
                 EconomyNetworking.notice(player, "This depot belongs to " + record.ownerName + ".", true);
                 return false;
             }
@@ -39,9 +43,58 @@ public final class DepotShops {
         return true;
     }
 
-    // True when the player may open or break the depot.
     public static boolean mayAccess(ServerPlayer player, DepotBlockEntity depot) {
-        return player.getUUID().equals(depot.owner()) || player.canUseGameMasterBlocks();
+        return Accounts.manages(
+            player,
+            depot.owner()) || player.canUseGameMasterBlocks();
+    }
+
+    public static boolean mayDeposit(
+        ServerPlayer player,
+        DepotBlockEntity depot
+    ) {
+        return Accounts.may(
+            player,
+            depot.owner(),
+            AccountAccess.DEPOSIT);
+    }
+
+    public static void transfer(
+        ServerLevel level,
+        DepotBlockEntity depot,
+        UUID owner,
+        String ownerName
+    ) {
+        MinecraftServer server = level.getServer();
+        Depots depots = Depots.get(server);
+        DepotRecord record = depots.find(depot.depotId());
+        if (record == null || record.parked()) {
+            return;
+        }
+
+        Market market = Market.get(server);
+        record.listings.addAll(market.extractAt(
+            record.dimension,
+            record.pos));
+        record.shopName = market.takeShopName(
+            record.dimension,
+            record.pos);
+        record.owner = owner;
+        record.ownerName = ownerName;
+        adoptParked(
+            server,
+            depots,
+            record);
+
+        depot.bind(
+            record.id,
+            owner,
+            ownerName);
+        restore(
+            server,
+            record,
+            depot);
+        depots.setDirty();
     }
 
     // Binds a freshly placed depot: restores its parked shop or starts a new one.
@@ -55,7 +108,10 @@ public final class DepotShops {
                 carried != null ? carried : UUID.randomUUID(),
                 player.getUUID(),
                 player.getName().getString());
-            adoptLost(depots, record);
+            adoptParked(
+                server,
+                depots,
+                record);
         }
         depot.bind(record.id, record.owner, record.ownerName);
         record.dimension = level.dimension().identifier().toString();
@@ -64,10 +120,15 @@ public final class DepotShops {
         depots.setDirty();
     }
 
-    // Moves every lost parked shop of the owner into the record.
-    private static void adoptLost(Depots depots, DepotRecord record) {
+    private static void adoptParked(
+        MinecraftServer server,
+        Depots depots,
+        DepotRecord record
+    ) {
+        boolean account = Accounts.get(server).has(record.owner);
+
         for (DepotRecord old : depots.ownedBy(record.owner)) {
-            if (old == record || !old.lost || !old.parked()) {
+            if (old == record || !old.parked() || !old.lost && !account) {
                 continue;
             }
             record.listings.addAll(old.listings);
@@ -79,13 +140,12 @@ public final class DepotShops {
         }
     }
 
-    // Puts a record's parked listings, shop name and stock into the depot standing at its position.
     private static void restore(MinecraftServer server, DepotRecord record, DepotBlockEntity depot) {
         Market market = Market.get(server);
         for (ShopListing listing : record.listings) {
             market.add(new ShopListing(
-                listing.owner(),
-                listing.ownerName(),
+                record.owner,
+                record.ownerName,
                 record.pos,
                 record.dimension,
                 listing.item(),
@@ -151,8 +211,14 @@ public final class DepotShops {
         }
     }
 
-    // Gives an owner a stack now when online, into the inventory or at their feet, else on their next join.
     public static void give(MinecraftServer server, UUID owner, ItemStack stack) {
+        if (Accounts.get(server).has(owner)) {
+            giveAccount(
+                server,
+                owner,
+                stack);
+            return;
+        }
         ServerPlayer player = server.getPlayerList().getPlayer(owner);
         if (player != null) {
             player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY);
@@ -161,9 +227,61 @@ public final class DepotShops {
         }
     }
 
-    // Hands over everything held for a player who just joined.
+    private static void giveAccount(
+        MinecraftServer server,
+        UUID account,
+        ItemStack stack
+    ) {
+        ItemStack left = stack.copy();
+        for (DepotRecord record : Depots.get(server).ownedBy(account)) {
+            DepotBlockEntity depot = loaded(
+                server,
+                record);
+            if (depot != null) {
+                left.shrink(Depot.insert(
+                    depot.containers(),
+                    left,
+                    left.getCount()));
+            }
+            if (left.isEmpty()) {
+                return;
+            }
+        }
+
+        ServerPlayer manager = Accounts.onlineManager(
+            server,
+            account);
+        if (manager != null) {
+            manager.getInventory().placeItemBackInInventory(
+                left,
+                Prediction.SERVER_ONLY);
+        } else {
+            Depots.get(server).hold(
+                account,
+                left);
+        }
+    }
+
+    private static DepotBlockEntity loaded(
+        MinecraftServer server,
+        DepotRecord record
+    ) {
+        if (record.parked()) {
+            return null;
+        }
+        for (ServerLevel level : server.getAllLevels()) {
+            if (level.dimension().identifier().toString().equals(record.dimension)
+                && level.hasChunkAt(record.pos)
+                && level.getBlockEntity(record.pos) instanceof DepotBlockEntity depot
+                && record.id.equals(depot.depotId())) {
+                return depot;
+            }
+        }
+        return null;
+    }
+
     public static void deliverPending(ServerPlayer player) {
-        for (ItemStack stack : Depots.get(player.level().getServer()).claim(player.getUUID())) {
+        for (ItemStack stack : Depots.get(player.level().getServer()).claimFor(player)) {
             player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY);
         }
     }

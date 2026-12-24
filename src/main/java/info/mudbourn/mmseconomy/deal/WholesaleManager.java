@@ -1,6 +1,7 @@
 package info.mudbourn.mmseconomy.deal;
 
 import info.mudbourn.mmseconomy.MmsEconomy;
+import info.mudbourn.mmseconomy.account.Accounts;
 import info.mudbourn.mmseconomy.economy.Billing;
 import info.mudbourn.mmseconomy.economy.Currency;
 import info.mudbourn.mmseconomy.economy.DebugAccess;
@@ -198,6 +199,10 @@ public final class WholesaleManager {
         ItemStack template = listing == null ? ItemStack.EMPTY : listing.template();
         if (template.isEmpty()) {
             EconomyNetworking.notice(buyer, "That listing is gone.", true);
+            return;
+        }
+        if (Accounts.get(server).has(seller)) {
+            EconomyNetworking.notice(buyer, "Guild shops do not take wholesale requests.", true);
             return;
         }
         if (quantity < 1 || quantity > MAX_LOT_SIZE * MAX_LOTS || total <= 0) {

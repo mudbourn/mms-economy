@@ -27,7 +27,7 @@ public final class DepotRecord {
 
     public final UUID id;
 
-    public final UUID owner;
+    public UUID owner;
 
     public String ownerName;
 

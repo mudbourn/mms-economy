@@ -2,9 +2,11 @@ package info.mudbourn.mmseconomy.market;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import info.mudbourn.mmseconomy.account.Accounts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
@@ -55,9 +57,14 @@ public final class Market extends SavedData {
         return Collections.unmodifiableList(listings);
     }
 
-    public boolean depotClaimedByOther(BlockPos depot, UUID owner) {
+    public boolean depotClosedTo(
+        ServerPlayer player,
+        BlockPos depot
+    ) {
         return listings.stream()
-            .anyMatch(listing -> listing.depot().equals(depot) && !listing.owner().equals(owner));
+            .anyMatch(listing -> listing.depot().equals(depot) && !Accounts.manages(
+                player,
+                listing.owner()));
     }
 
     public boolean ownsAnyAt(BlockPos depot, UUID owner) {

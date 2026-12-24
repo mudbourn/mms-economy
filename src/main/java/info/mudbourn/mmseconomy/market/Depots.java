@@ -2,14 +2,17 @@ package info.mudbourn.mmseconomy.market;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import info.mudbourn.mmseconomy.account.Accounts;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -67,14 +70,44 @@ public final class Depots extends SavedData {
         return records.values().stream().filter(record -> record.owner.equals(owner)).toList();
     }
 
+    public DepotRecord at(
+        String dimension,
+        BlockPos pos
+    ) {
+        return records.values().stream()
+            .filter(record -> pos.equals(record.pos) && dimension.equals(record.dimension))
+            .findFirst()
+            .orElse(null);
+    }
+
+    public List<DepotRecord> managedBy(ServerPlayer player) {
+        return records.values().stream()
+            .filter(record -> Accounts.manages(
+                player,
+                record.owner))
+            .toList();
+    }
+
     // Keeps a stack for an owner who is offline until their next join.
     public void hold(UUID owner, ItemStack stack) {
         pending.computeIfAbsent(owner.toString(), key -> new ArrayList<>()).add(stack);
         setDirty();
     }
 
-    // Removes and returns everything held for the owner.
-    public List<ItemStack> claim(UUID owner) {
+    public List<ItemStack> claimFor(ServerPlayer player) {
+        List<ItemStack> claimed = new ArrayList<>();
+        for (String owner : List.copyOf(pending.keySet())) {
+            UUID id = UUID.fromString(owner);
+            if (Accounts.manages(
+                player,
+                id)) {
+                claimed.addAll(claim(id));
+            }
+        }
+        return claimed;
+    }
+
+    private List<ItemStack> claim(UUID owner) {
         List<ItemStack> held = pending.remove(owner.toString());
         if (held == null) {
             return List.of();

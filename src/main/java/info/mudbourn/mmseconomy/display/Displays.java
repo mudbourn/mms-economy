@@ -1,6 +1,7 @@
 package info.mudbourn.mmseconomy.display;
 
 import info.mudbourn.mmseconomy.MmsEconomy;
+import info.mudbourn.mmseconomy.account.Accounts;
 import info.mudbourn.mmseconomy.market.DepotRecord;
 import info.mudbourn.mmseconomy.market.DepotShops;
 import info.mudbourn.mmseconomy.market.Depots;
@@ -22,9 +23,27 @@ public final class Displays {
     private Displays() {
     }
 
-    // True when the player owns the display or may bypass ownership.
-    public static boolean mayManage(ServerPlayer player, UUID owner) {
-        return player.getUUID().equals(owner) || player.canUseGameMasterBlocks();
+    public static boolean mayManage(
+        ServerPlayer player,
+        UUID depot,
+        UUID placer
+    ) {
+        return player.canUseGameMasterBlocks() || Accounts.manages(
+            player,
+            owner(
+                player.level().getServer(),
+                depot,
+                placer));
+    }
+
+    static UUID owner(
+        MinecraftServer server,
+        UUID depot,
+        UUID placer
+    ) {
+        DepotRecord record = Depots.get(server).find(depot);
+
+        return record == null ? placer : record.owner;
     }
 
     // The player's placed depot in range of pos, or null with a notice when there is none.
@@ -32,22 +51,31 @@ public final class Displays {
         ServerLevel level = player.level();
         MinecraftServer server = level.getServer();
         Depots depots = Depots.get(server);
-        DepotRecord depot = nearestDepot(depots, player.getUUID(), level, pos);
+        DepotRecord depot = nearestDepot(
+            depots,
+            player,
+            level,
+            pos);
         if (depot == null) {
             EconomyNetworking.notice(
                 player,
-                "Place it within " + MmsEconomy.config().displayDepotRange + " blocks of a depot you own.",
+                "Place it within " + MmsEconomy.config().displayDepotRange + " blocks of a depot you run.",
                 true);
             return null;
         }
         return depot;
     }
 
-    private static DepotRecord nearestDepot(Depots depots, UUID owner, ServerLevel level, BlockPos pos) {
+    private static DepotRecord nearestDepot(
+        Depots depots,
+        ServerPlayer player,
+        ServerLevel level,
+        BlockPos pos
+    ) {
         String dimension = level.dimension().identifier().toString();
         DepotRecord best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (DepotRecord record : depots.ownedBy(owner)) {
+        for (DepotRecord record : depots.managedBy(player)) {
             if (record.parked() || !record.dimension.equals(dimension) || !within(record.pos, pos)) {
                 continue;
             }
@@ -96,10 +124,22 @@ public final class Displays {
             return;
         }
         MinecraftServer server = level.getServer();
+        UUID owner = owner(
+            server,
+            display.depot(),
+            display.owner());
+
         for (ItemStack stack : display.takeContents()) {
-            DepotShops.give(server, display.owner(), stack);
+            DepotShops.give(
+                server,
+                owner,
+                stack);
         }
-        DepotShops.give(server, display.owner(), new ItemStack(display.kind().item()));
+
+        DepotShops.give(
+            server,
+            owner,
+            new ItemStack(display.kind().item()));
     }
 
     // Despawns every loaded display linked to the depot, in any dimension.

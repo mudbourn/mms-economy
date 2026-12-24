@@ -60,7 +60,9 @@ public class DisplayItem extends Item {
             if (depot == null) {
                 return InteractionResult.FAIL;
             }
-            frame.bind(player.getUUID(), depot.id);
+            frame.bind(
+                depot.owner,
+                depot.id);
             frame.playPlacementSound();
             server.addFreshEntity(frame);
             consume(player, stack);
@@ -90,7 +92,9 @@ public class DisplayItem extends Item {
             ShopMannequin mannequin = new ShopMannequin(ModEntities.SHOP_MANNEQUIN, level);
             float yaw = Mth.floor((Mth.wrapDegrees(player.getYRot() - 180.0f) + 22.5f) / 45.0f) * 45.0f;
             mannequin.snapTo(base.x, base.y, base.z, yaw, 0.0f);
-            mannequin.bind(player.getUUID(), depot.id);
+            mannequin.bind(
+                depot.owner,
+                depot.id);
             server.addFreshEntity(mannequin);
             mannequin.playSound(SoundEvents.ARMOR_STAND_PLACE, 0.75f, 0.8f);
             consume(player, stack);
