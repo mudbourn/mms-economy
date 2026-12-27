@@ -30,6 +30,7 @@ import info.mudbourn.mmseconomy.market.Depot;
 import info.mudbourn.mmseconomy.market.Market;
 import info.mudbourn.mmseconomy.market.Marketplace;
 import info.mudbourn.mmseconomy.market.ServerBuyList;
+import info.mudbourn.mmseconomy.market.ServerShop;
 import info.mudbourn.mmseconomy.market.ShopBook;
 import info.mudbourn.mmseconomy.market.ShopListing;
 import info.mudbourn.mmseconomy.registry.ModSounds;
@@ -55,7 +56,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// The economy hub and history packets: the server opens a screen, the client sends actions, the server re-validates them.
 public final class EconomyNetworking {
 
     private EconomyNetworking() {
@@ -96,7 +96,8 @@ public final class EconomyNetworking {
     }
 
     public record OpenHub(long balance, long pocket, int coltRatio, int interestPercent, int interestDays,
-                          boolean hasBank, boolean bankOccupiedByOther, boolean nearDepot, int mode,
+                          boolean hasBank, boolean bankOccupiedByOther, boolean nearDepot,
+                          boolean serverShop, int mode,
                           List<MarketRow> listings, List<ShopRow> myListings,
                           List<ServerShopRow> shopCatalog, boolean admin, long treasury,
                           List<LibraryRow> library, String focusOwner, BlockPos focusDepot,
@@ -116,6 +117,7 @@ public final class EconomyNetworking {
                 buf.writeBoolean(value.hasBank);
                 buf.writeBoolean(value.bankOccupiedByOther);
                 buf.writeBoolean(value.nearDepot);
+                buf.writeBoolean(value.serverShop);
                 buf.writeVarInt(value.mode);
                 buf.writeVarInt(value.listings.size());
                 for (MarketRow row : value.listings) {
@@ -223,6 +225,7 @@ public final class EconomyNetworking {
                 boolean hasBank = buf.readBoolean();
                 boolean occupied = buf.readBoolean();
                 boolean nearDepot = buf.readBoolean();
+                boolean serverShop = buf.readBoolean();
                 int mode = buf.readVarInt();
                 int listingCount = buf.readVarInt();
                 List<MarketRow> listings = new ArrayList<>(listingCount);
@@ -295,7 +298,8 @@ public final class EconomyNetworking {
                     displayFees.add(buf.readLong());
                 }
                 return new OpenHub(balance, pocket, coltRatio, interestPercent, interestDays,
-                    hasBank, occupied, nearDepot, mode, listings, mine, shopCatalog, admin, treasury, library,
+                    hasBank, occupied, nearDepot, serverShop, mode, listings, mine, shopCatalog, admin, treasury,
+                    library,
                     focusOwner, focusDepot, offerings, vault, wholesale, wholesaleOffers, wholesaleOrders,
                     loans, bankLoanTerms, displayFees);
             });
@@ -356,7 +360,6 @@ public final class EconomyNetworking {
         }
     }
 
-    // A listing request for an inventory slot, -1 for the held item; a null depot lists at the looked-at barrel wall.
     public record ListItem(long price, BlockPos depot, int slot) implements CustomPacketPayload {
         public static final Type<ListItem> ID = new Type<>(Identifier.fromNamespaceAndPath(MmsEconomy.MOD_ID, "list_item"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ListItem> CODEC = StreamCodec.ofMember(
@@ -594,7 +597,6 @@ public final class EconomyNetworking {
         }
     }
 
-    // A request against a shop listing, naming the listing by seller, depot, dimension and item.
     public record WholesaleRequest(UUID seller, BlockPos depot, String dimension, ItemStack stack,
                                    int quantity, long total) implements CustomPacketPayload {
         public static final Type<WholesaleRequest> ID = new Type<>(Identifier.fromNamespaceAndPath(MmsEconomy.MOD_ID, "wholesale_request"));
@@ -616,7 +618,6 @@ public final class EconomyNetworking {
         }
     }
 
-    // Answers a wholesale order: the seller accepts or declines it, the buyer cancels it.
     public record WholesaleRespond(int orderId, int action) implements CustomPacketPayload {
         public static final int ACCEPT = 0;
 
@@ -638,7 +639,6 @@ public final class EconomyNetworking {
         }
     }
 
-    // Sends a message to one player, as a toast while a screen is open and as an overlay otherwise.
     public static void notice(ServerPlayer player, String message, boolean failed) {
         ServerPlayNetworking.send(player, new NoticePayload(message, failed));
     }
@@ -784,7 +784,6 @@ public final class EconomyNetworking {
         ServerPlayNetworking.send(player, snapshot(player, hasBank, occupiedByOther, "", BlockPos.ZERO));
     }
 
-    // Opens the market on the shop a shop book names, or tells the player it has closed.
     public static void openShop(ServerPlayer player, ShopBook.Target target) {
         for (ShopListing listing : Market.get(player.level().getServer()).all()) {
             if (listing.depot().equals(target.depot())
@@ -801,7 +800,6 @@ public final class EconomyNetworking {
         EconomyNetworking.notice(player, "This shop has closed.", true);
     }
 
-    // Gives the player a shop book for the first listing at the named owner's depot.
     private static void giveShopBook(ServerPlayer player, RequestShopBook request) {
         for (ShopListing listing : Market.get(player.level().getServer()).all()) {
             if (listing.ownerName().equals(request.owner()) && listing.depot().equals(request.depot())) {
@@ -814,7 +812,6 @@ public final class EconomyNetworking {
         EconomyNetworking.notice(player, "That shop no longer exists.", true);
     }
 
-    // Sells the player one shop frame or shop mannequin while they stand at a depot they can use.
     private static void buyDisplay(ServerPlayer player, RequestDisplay request) {
         if (!request.kind().available()) {
             return;
@@ -891,8 +888,10 @@ public final class EconomyNetworking {
 
         info.mudbourn.mmseconomy.economy.ServerLibrary shelf =
             info.mudbourn.mmseconomy.economy.ServerLibrary.get(server);
+        boolean serverShop = ServerShop.isOpen();
+        Map<String, ServerBuyList.Entry> priced = serverShop ? ServerBuyList.all() : Map.of();
         List<ServerShopRow> shopCatalog = new ArrayList<>();
-        for (Map.Entry<String, ServerBuyList.Entry> entry : ServerBuyList.all().entrySet()) {
+        for (Map.Entry<String, ServerBuyList.Entry> entry : priced.entrySet()) {
             String id = entry.getKey();
             if (Marketplace.itemOf(id) == null) {
                 continue;
@@ -976,6 +975,7 @@ public final class EconomyNetworking {
             effectiveBank,
             occupiedByOther && !debug,
             effectiveDepot,
+            serverShop,
             mode,
             listings, mine, shopCatalog, admin, treasury, library,
             focusOwner, focusDepot, offerings, vault,
@@ -984,7 +984,6 @@ public final class EconomyNetworking {
             Arrays.stream(DisplayKind.values()).map(DisplayKind::fee).toList());
     }
 
-    // The listing's live stock, reading each depot's barrels at most once per snapshot.
     private static int stock(ServerLevel world, Map<BlockPos, List<Container>> depots, ShopListing listing) {
         List<Container> barrels = depots.computeIfAbsent(listing.depot(), depot -> Depot.barrels(world, depot));
         return Marketplace.stock(barrels, listing);

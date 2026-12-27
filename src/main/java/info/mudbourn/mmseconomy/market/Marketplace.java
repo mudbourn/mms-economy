@@ -32,19 +32,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 import java.util.function.Predicate;
 
-// Server-authoritative shop and market operations, all validated live.
 public final class Marketplace {
 
     private Marketplace() {
     }
 
-    // Blocks the player may be from the depot they look at to list there.
     private static final double SHOP_REACH = 5.0;
 
-    // Longest shop name an owner may set.
     public static final int MAX_SHOP_NAME = 32;
 
-    // Lists an inventory slot's item, or the held item for slot -1, at the chosen own depot or else the depot looked at.
     public static void list(ServerPlayer player, long price, BlockPos chosen, int slot) {
         if (!MmsEconomy.config().marketEnabled) {
             EconomyNetworking.notice(player, "The market is disabled.", true);
@@ -231,8 +227,6 @@ public final class Marketplace {
             false);
     }
 
-    // A buyer may reach a listing within shopOwnerRange of its online owner, or within shopMarketRange
-    // of its depot with the depot up to shopVerticalRange above or below, so it can be hidden underground.
     public static boolean canReach(ServerPlayer buyer, ShopListing listing, MinecraftServer server) {
         if (!listing.dimension().equals(buyer.level().dimension().identifier().toString())) {
             return false;
@@ -295,8 +289,24 @@ public final class Marketplace {
             && !Depot.closedTo(player, depot);
     }
 
-    // Sells the held item to the server at buy-list prices, minting the payout, and requires standing at the player's own shop depot.
+    private static boolean serverShopClosed(ServerPlayer player) {
+        if (ServerShop.isOpen()) {
+            return false;
+        }
+
+        EconomyNetworking.notice(
+            player,
+            "The server shop is closed.",
+            true
+        );
+        return true;
+    }
+
     public static void serverSell(ServerPlayer player, int count) {
+        if (serverShopClosed(player)) {
+            return;
+        }
+
         if (!DebugAccess.has(player) && !atOwnDepot(player)) {
             EconomyNetworking.notice(player, "Stand at your own shop depot to sell to the server.", true);
             return;
@@ -328,8 +338,11 @@ public final class Marketplace {
         EconomyNetworking.notice(player, "Sold " + sold + " for " + Currency.format(payout) + ".", false);
     }
 
-    // Buys count of a catalog item from the server, drawing from library stock first and minting the rest.
     public static void serverBuy(ServerPlayer player, String itemId, int count) {
+        if (serverShopClosed(player)) {
+            return;
+        }
+
         if (!DebugAccess.has(player) && !atOwnDepot(player)) {
             EconomyNetworking.notice(player, "Stand at your own shop depot to trade with the server.", true);
             return;
@@ -374,8 +387,11 @@ public final class Marketplace {
             false);
     }
 
-    // Sells count of a specific item from the player's inventory to the server at the buy-list price.
     public static void serverSellItem(ServerPlayer player, String itemId, int count) {
+        if (serverShopClosed(player)) {
+            return;
+        }
+
         if (!DebugAccess.has(player) && !atOwnDepot(player)) {
             EconomyNetworking.notice(player, "Stand at your own shop depot to sell to the server.", true);
             return;
@@ -407,7 +423,6 @@ public final class Marketplace {
             false);
     }
 
-    // Removes up to count of an item across the player's inventory, returning how many were taken.
     private static int removeItems(ServerPlayer player, Item item, int count) {
         int remaining = count;
         net.minecraft.world.entity.player.Inventory inventory = player.getInventory();
@@ -423,7 +438,6 @@ public final class Marketplace {
         return count - remaining;
     }
 
-    // The owner name of a claimed depot this block belongs to when the player may not open it, else null.
     public static String protectedOwner(ServerPlayer player, BlockPos pos) {
         if (player.canUseGameMasterBlocks()) {
             return null;
@@ -446,7 +460,6 @@ public final class Marketplace {
         return null;
     }
 
-    // Removes the breaker's own listings whose depot includes the barrel at pos, returning how many were closed.
     public static int removeShopAtBrokenBarrel(ServerPlayer player, BlockPos pos) {
         ServerLevel world = player.level();
         String dimension = world.dimension().identifier().toString();
@@ -470,13 +483,11 @@ public final class Marketplace {
         return item != null ? item.getName(item.getDefaultInstance()).getString() : itemId;
     }
 
-    // The listing's display name, including any custom name its stack carries.
     public static String displayName(ShopListing listing) {
         ItemStack template = listing.template();
         return template.isEmpty() ? listing.item() : template.getHoverName().getString();
     }
 
-    // The live stock of a listing's exact item across a depot's barrels, or 0 when the depot is gone.
     public static int stock(List<Container> barrels, ShopListing listing) {
         int total = 0;
         for (Container barrel : barrels) {
@@ -503,7 +514,6 @@ public final class Marketplace {
         }
     }
 
-    // Gives count of an item in full stacks, dropping whatever does not fit.
     private static void deliverMany(ServerPlayer player, Item item, int count) {
         int maxStack = Math.max(1, item.getDefaultMaxStackSize());
         int remaining = count;

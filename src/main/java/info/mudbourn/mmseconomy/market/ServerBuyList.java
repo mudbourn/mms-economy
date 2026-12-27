@@ -2,6 +2,7 @@ package info.mudbourn.mmseconomy.market;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -14,66 +15,157 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
-// The admin server-shop catalog: item id to a sell price and rarity category, reloadable and saved in object form.
 public final class ServerBuyList {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private static final String FILE_NAME = "mms_economy_buylist.json";
 
-    // One catalog entry: the price the server pays a seller and the rarity bucket it lists under.
-    public record Entry(long sell, ServerShopCategory category) {
+    private static final String SEEDED_FILE_NAME = "mms_economy_buylist_seeded.json";
+
+    public record Entry(long sell, ServerShopCategory category, int limit) {
     }
 
     private static Map<String, Entry> entries = new LinkedHashMap<>();
+
+    private static boolean loaded;
 
     private ServerBuyList() {
     }
 
     public static void load() {
-        Path path = filePath();
+        loaded = false;
+        Path path = filePath(FILE_NAME);
+
         if (!Files.exists(path)) {
             entries = new LinkedHashMap<>();
+            loaded = true;
             save();
             return;
         }
+
         try {
             entries = parse(Files.readString(path));
             dropChips();
+            loaded = true;
             save();
         } catch (IOException e) {
-            MmsEconomy.LOGGER.error("Failed to read {}", FILE_NAME, e);
+            MmsEconomy.LOGGER.error(
+                "Failed to read {}",
+                FILE_NAME,
+                e
+            );
             entries = new LinkedHashMap<>();
         }
     }
 
-    // Keeps casino chips out of the server shop; they are exchanged at the bank instead.
+    public static void seed(String source, Map<String, Entry> offered) {
+        if (!loaded) {
+            load();
+        }
+
+        if (!loaded) {
+            return;
+        }
+
+        Map<String, Set<String>> seeded = readSeeded();
+
+        if (seeded == null) {
+            return;
+        }
+
+        Set<String> known = seeded.computeIfAbsent(
+            source,
+            key -> new LinkedHashSet<>()
+        );
+        boolean entriesChanged = false;
+        boolean seededChanged = false;
+
+        for (Map.Entry<String, Entry> field : offered.entrySet()) {
+            String itemId = field.getKey();
+
+            if (Chips.isChip(itemId) || !known.add(itemId)) {
+                continue;
+            }
+
+            seededChanged = true;
+            Entry offer = field.getValue();
+            Entry present = entries.get(itemId);
+
+            if (present == null) {
+                entries.put(
+                    itemId,
+                    offer
+                );
+                entriesChanged = true;
+            } else if (present.limit() <= 0 && offer.limit() > 0) {
+                entries.put(
+                    itemId,
+                    new Entry(
+                        present.sell(),
+                        present.category(),
+                        offer.limit()
+                    )
+                );
+                entriesChanged = true;
+            }
+        }
+
+        if (entriesChanged && !save()) {
+            return;
+        }
+
+        if (seededChanged) {
+            saveSeeded(seeded);
+        }
+    }
+
     private static void dropChips() {
         entries.keySet().removeIf(Chips::isChip);
     }
 
-    // Reads either the legacy id-to-number map or the id-to-object map, defaulting a missing category to VALUABLE.
     private static Map<String, Entry> parse(String json) {
         Map<String, Entry> parsed = new LinkedHashMap<>();
         JsonElement root = JsonParser.parseString(json);
+
         if (root == null || !root.isJsonObject()) {
             return parsed;
         }
+
         for (Map.Entry<String, JsonElement> field : root.getAsJsonObject().entrySet()) {
             JsonElement value = field.getValue();
+
             if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
-                parsed.put(field.getKey(), new Entry(value.getAsLong(), ServerShopCategory.VALUABLE));
+                parsed.put(
+                    field.getKey(),
+                    new Entry(
+                        value.getAsLong(),
+                        ServerShopCategory.VALUABLE,
+                        0
+                    )
+                );
             } else if (value.isJsonObject()) {
                 JsonObject object = value.getAsJsonObject();
                 long sell = object.has("sell") ? object.get("sell").getAsLong() : 0L;
                 ServerShopCategory category = object.has("category")
                     ? ServerShopCategory.of(object.get("category").getAsString())
                     : ServerShopCategory.VALUABLE;
-                parsed.put(field.getKey(), new Entry(sell, category));
+                int limit = object.has("limit") ? object.get("limit").getAsInt() : 0;
+                parsed.put(
+                    field.getKey(),
+                    new Entry(
+                        sell,
+                        category,
+                        limit
+                    )
+                );
             }
         }
+
         return parsed;
     }
 
@@ -82,22 +174,55 @@ public final class ServerBuyList {
         return entry != null ? entry.sell() : 0L;
     }
 
-    // The price the server pays for one unit when the library already holds stock of it, or face value for a chip.
+    public static int limitOf(String itemId, int fallback) {
+        Entry entry = entries.get(itemId);
+        return entry != null && entry.limit() > 0 ? entry.limit() : fallback;
+    }
+
     public static long sellPriceAt(String itemId, long stock) {
+        return sellPriceAt(
+            itemId,
+            stock,
+            MmsEconomy.config().serverSellHalfStock
+        );
+    }
+
+    public static long sellPriceAt(String itemId, long stock, long half) {
         long base = priceOf(itemId);
-        long half = MmsEconomy.config().serverSellHalfStock;
+
         if (half <= 0 || Chips.isChip(itemId)) {
             return base;
         }
-        return Math.max(1L, base * half / (half + Math.max(0L, stock)));
+
+        return Math.max(
+            1L,
+            base * half / (half + Math.max(
+                0L,
+                stock
+            ))
+        );
     }
 
-    // The total the server pays for count units sold into a library holding stock, pricing each unit in turn.
     public static long sellTotal(String itemId, long stock, long count) {
+        return sellTotal(
+            itemId,
+            stock,
+            count,
+            MmsEconomy.config().serverSellHalfStock
+        );
+    }
+
+    public static long sellTotal(String itemId, long stock, long count, long half) {
         long total = 0L;
+
         for (long i = 0; i < count; i++) {
-            total += sellPriceAt(itemId, stock + i);
+            total += sellPriceAt(
+                itemId,
+                stock + i,
+                half
+            );
         }
+
         return total;
     }
 
@@ -110,12 +235,10 @@ public final class ServerBuyList {
         return entries.containsKey(itemId);
     }
 
-    // The price a buyer pays for an in-stock unit: 1.5x the sell price rounded up, or face value for a chip.
     public static long stockBuyPrice(String itemId, long sell) {
         return Chips.isChip(itemId) ? sell : (sell * 3 + 1) / 2;
     }
 
-    // The price a buyer pays for a minted unit when out of stock: 3x the sell price, or face value for a chip.
     public static long mintBuyPrice(String itemId, long sell) {
         return Chips.isChip(itemId) ? sell : sell * 3;
     }
@@ -124,22 +247,107 @@ public final class ServerBuyList {
         return Collections.unmodifiableMap(entries);
     }
 
-    private static void save() {
+    private static boolean save() {
         JsonObject root = new JsonObject();
+
         for (Map.Entry<String, Entry> field : entries.entrySet()) {
+            Entry entry = field.getValue();
             JsonObject object = new JsonObject();
-            object.addProperty("sell", field.getValue().sell());
-            object.addProperty("category", field.getValue().category().name().toLowerCase());
-            root.add(field.getKey(), object);
+            object.addProperty(
+                "sell",
+                entry.sell()
+            );
+            object.addProperty(
+                "category",
+                entry.category().name().toLowerCase()
+            );
+
+            if (entry.limit() > 0) {
+                object.addProperty(
+                    "limit",
+                    entry.limit()
+                );
+            }
+
+            root.add(
+                field.getKey(),
+                object
+            );
         }
+
+        return write(
+            FILE_NAME,
+            root
+        );
+    }
+
+    private static Map<String, Set<String>> readSeeded() {
+        Map<String, Set<String>> seeded = new LinkedHashMap<>();
+        Path path = filePath(SEEDED_FILE_NAME);
+
+        if (!Files.exists(path)) {
+            return seeded;
+        }
+
         try {
-            Files.writeString(filePath(), GSON.toJson(root));
+            JsonObject root = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+
+            for (Map.Entry<String, JsonElement> field : root.entrySet()) {
+                Set<String> ids = new LinkedHashSet<>();
+                field.getValue().getAsJsonArray().forEach(id -> ids.add(id.getAsString()));
+                seeded.put(
+                    field.getKey(),
+                    ids
+                );
+            }
+        } catch (IOException | RuntimeException e) {
+            MmsEconomy.LOGGER.error(
+                "Failed to read {}",
+                SEEDED_FILE_NAME,
+                e
+            );
+            return null;
+        }
+
+        return seeded;
+    }
+
+    private static void saveSeeded(Map<String, Set<String>> seeded) {
+        JsonObject root = new JsonObject();
+
+        for (Map.Entry<String, Set<String>> field : seeded.entrySet()) {
+            JsonArray ids = new JsonArray();
+            field.getValue().forEach(ids::add);
+            root.add(
+                field.getKey(),
+                ids
+            );
+        }
+
+        write(
+            SEEDED_FILE_NAME,
+            root
+        );
+    }
+
+    private static boolean write(String fileName, JsonObject root) {
+        try {
+            Files.writeString(
+                filePath(fileName),
+                GSON.toJson(root)
+            );
+            return true;
         } catch (IOException e) {
-            MmsEconomy.LOGGER.error("Failed to write {}", FILE_NAME, e);
+            MmsEconomy.LOGGER.error(
+                "Failed to write {}",
+                fileName,
+                e
+            );
+            return false;
         }
     }
 
-    private static Path filePath() {
-        return FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+    private static Path filePath(String fileName) {
+        return FabricLoader.getInstance().getConfigDir().resolve(fileName);
     }
 }

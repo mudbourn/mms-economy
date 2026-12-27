@@ -61,7 +61,7 @@ final class ShopsPage extends HubPage {
 
     @Override
     boolean available() {
-        return !hub.banking();
+        return !hub.banking() && (data().serverShop() || data().nearDepot());
     }
 
     @Override
@@ -78,6 +78,10 @@ final class ShopsPage extends HubPage {
 
     @Override
     void updated() {
+        if (view == View.SERVER && !data().serverShop()) {
+            view = View.MANAGE;
+        }
+
         if (depot != null && data().myListings().stream().noneMatch(row -> row.depot().equals(depot))) {
             depot = null;
             step = Step.LISTINGS;
@@ -90,7 +94,7 @@ final class ShopsPage extends HubPage {
             return List.of();
         }
 
-        return List.of(
+        List<NavRow> rows = new ArrayList<>(List.of(
             viewRow(
                 "shops.mine",
                 View.MANAGE
@@ -102,12 +106,17 @@ final class ShopsPage extends HubPage {
             viewRow(
                 "shops.displays",
                 View.DISPLAYS
-            ),
-            viewRow(
+            )
+        ));
+
+        if (data().serverShop()) {
+            rows.add(viewRow(
                 "shops.server",
                 View.SERVER
-            )
-        );
+            ));
+        }
+
+        return rows;
     }
 
     @Override
@@ -179,8 +188,6 @@ final class ShopsPage extends HubPage {
             controls.toArray(AbstractWidget[]::new)
         );
     }
-
-    // === Own shops ===
 
     private List<RowList.Row> manageRows() {
         if (depot == null) {
@@ -391,8 +398,6 @@ final class ShopsPage extends HubPage {
         ).enabledWhen(() -> enteredPrice() > 0 && !SlotRow.inventoryStack(pickedSlot).isEmpty());
     }
 
-    // === New shop ===
-
     private List<RowList.Row> createRows() {
         return List.of(
             header("shops.new"),
@@ -413,8 +418,6 @@ final class ShopsPage extends HubPage {
             ).enabledWhen(() -> enteredPrice() > 0))
         );
     }
-
-    // === Displays ===
 
     private List<RowList.Row> displayRows() {
         List<RowList.Row> rows = new ArrayList<>();
@@ -447,8 +450,6 @@ final class ShopsPage extends HubPage {
 
         return kind.ordinal() < fees.size() ? fees.get(kind.ordinal()) : 0L;
     }
-
-    // === Server shop ===
 
     private List<RowList.Row> serverRows() {
         List<RowList.Row> rows = new ArrayList<>();

@@ -41,6 +41,23 @@ wholesale deals, a depot-backed marketplace, and a transaction-history ledger.
   the Display items list for 1 Colt and 1.5 Colt. Breaking the block returns
   the shop shelf or showcase to you, and the lock stays when the depot moves.
 
+## Server shop
+
+The Shops tab has an admin-priced server shop. Players sell to it at the listed
+price and buy at 1.5x from its stock or 3x minted to order, standing at their
+own depot. Each further unit in stock lowers what the server pays
+(`serverSellHalfStock`).
+
+Prices live in `config/mms_economy_buylist.json`, item id to `sell` (in Pice),
+`category` (`unobtainable`, `treasure` or `valuable`) and an optional `limit`
+above 0 for other mods to read. `/eco buylist reload` reads it again.
+
+Other mods can add entries to the list. What each one has offered is recorded in
+`config/mms_economy_buylist_seeded.json`, so existing prices are kept and a
+removed entry stays removed. They can also close the server shop, which hides
+its page and refuses every trade with it. The `/eco library` admin commands keep
+working.
+
 ## Commands
 
 - `/pay <player> <amount>`: taxed transfer between online players.
