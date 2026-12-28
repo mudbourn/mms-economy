@@ -8,30 +8,23 @@
         {
           "type": "minecraft:item",
           "name": "mms_economy:depot",
-          "functions": [
-            {
-              "function": "minecraft:copy_components",
-              "source": "block_entity",
-              "include": [
-                "mms_economy:depot_id"
-              ]
-            }
-          ]
-        }
-      ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        },
-        {
-          "condition": "minecraft:block_state_property",
-          "block": "mms_economy:depot",
-          "properties": {
-            "column": "0",
-            "row": "0"
+          "modifier": {
+            "type": "minecraft:copy_components",
+            "source": "block_entity",
+            "include": [
+              "mms_economy:depot_id"
+            ]
           }
         }
-      ]
+      ],
+      "condition": {
+        "type": "minecraft:match_block",
+        "blocks": "mms_economy:depot",
+        "state": {
+          "column": "0",
+          "row": "0"
+        }
+      }
     }
   ],
   "random_sequence": "mms_economy:blocks/depot"
