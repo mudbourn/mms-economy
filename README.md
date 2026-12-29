@@ -54,8 +54,9 @@ above 0 for other mods to read. `/eco buylist reload` reads it again.
 
 Other mods can add entries to the list. What each one has offered is recorded in
 `config/mms_economy_buylist_seeded.json`, so existing prices are kept and a
-removed entry stays removed. They can also close the server shop, which hides
-its page and refuses every trade with it. The `/eco library` admin commands keep
+removed entry stays removed. An empty list ignores that record and is filled
+again at the next start. They can also close the server shop, which hides its
+page and refuses every trade with it. The `/eco library` admin commands keep
 working.
 
 ## Commands

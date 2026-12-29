@@ -72,7 +72,7 @@ public final class ServerBuyList {
             return;
         }
 
-        Map<String, Set<String>> seeded = readSeeded();
+        Map<String, Set<String>> seeded = entries.isEmpty() ? new LinkedHashMap<>() : readSeeded();
 
         if (seeded == null) {
             return;
